@@ -110,6 +110,32 @@ pub fn media_account_dir(uin: &str) -> PathBuf {
     media_root().join(bucket)
 }
 
+/// Audio extensions a voice file may carry when it is handed to the OS default player.
+pub const VOICE_FILE_EXTENSIONS: &[&str] =
+    &["m4a", "aac", "amr", "awb", "mp3", "ogg", "opus", "wav"];
+
+/// File name for a downloaded voice message, safe to open with the OS default handler.
+///
+/// The OS picks the program by extension, and both `msg_id` and `file_name` come from
+/// the sender. A sender-chosen name such as `Voice.hta` would run as a script on Windows,
+/// so the extension is taken from [`VOICE_FILE_EXTENSIONS`] (default `m4a`) and the id is
+/// reduced to `[A-Za-z0-9_-]`.
+pub fn voice_cache_file_name(msg_id: &str, file_name: &str) -> String {
+    let id: String = msg_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .take(64)
+        .collect();
+    let id = if id.is_empty() { "unknown".to_string() } else { id };
+    let ext = Path::new(file_name.trim())
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .filter(|e| VOICE_FILE_EXTENSIONS.contains(&e.as_str()))
+        .unwrap_or_else(|| "m4a".to_string());
+    format!("voice_{id}.{ext}")
+}
+
 /// Ensure all 4 media category subdirectories exist for `uin` and return the requested category folder.
 pub fn ensure_media_category_dir(uin: &str, category: MediaCategory) -> PathBuf {
     let base = media_account_dir(uin);

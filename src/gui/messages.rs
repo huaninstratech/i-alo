@@ -4216,7 +4216,7 @@ pub(super) fn photo_primary_url(msg: &ChatMessage) -> Option<&str> {
         return Some(lu);
     }
     let t = strip_recall_prefix(&msg.text);
-    if crate::chat::is_zalo_photo_cdn_url(t) {
+    if crate::chat::is_remote_photo_url(t) {
         return Some(t);
     }
     if let Some(pos) = t.find("https://").or_else(|| t.find("http://")) {
@@ -4552,7 +4552,7 @@ pub(super) fn is_zalo_photo_message(msg: &ChatMessage) -> bool {
             .link_thumb
             .as_deref()
             .is_some_and(crate::chat::is_zalo_photo_cdn_url)
-        || crate::chat::is_zalo_photo_cdn_url(trimmed)
+        || crate::chat::is_remote_photo_url(trimmed)
         || photo_primary_url(msg).is_some()
 }
 

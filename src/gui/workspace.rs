@@ -10274,12 +10274,9 @@ fn play_voice_attachment(url: &str, file_name: &str, msg_id: &str, download_dir:
         &uin,
         crate::storage_manager::MediaCategory::Voices,
     );
-    let safe_name = if clean.is_empty() {
-        format!("voice_{msg_id}.m4a")
-    } else {
-        format!("voice_{msg_id}_{clean}")
-    };
-    path.push(safe_name);
+    // The file is opened with the OS default handler below, so its name (and therefore
+    // the program that runs) must not come from the sender.
+    path.push(crate::storage_manager::voice_cache_file_name(msg_id, &clean));
     if std::fs::write(&path, &bytes).is_err() {
         return;
     }
