@@ -126,7 +126,11 @@ pub fn voice_cache_file_name(msg_id: &str, file_name: &str) -> String {
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
         .take(64)
         .collect();
-    let id = if id.is_empty() { "unknown".to_string() } else { id };
+    let id = if id.is_empty() {
+        "unknown".to_string()
+    } else {
+        id
+    };
     let ext = Path::new(file_name.trim())
         .extension()
         .and_then(|e| e.to_str())
