@@ -18,7 +18,10 @@ fn temp_dir(test: &str) -> PathBuf {
 #[test]
 fn voice_file_name_keeps_audio_extension_when_sender_names_an_audio_file() {
     assert_eq!(voice_cache_file_name("123", "ghi_am.AAC"), "voice_123.aac");
-    assert_eq!(voice_cache_file_name("123", "Voice.hta.m4a"), "voice_123.m4a");
+    assert_eq!(
+        voice_cache_file_name("123", "Voice.hta.m4a"),
+        "voice_123.m4a"
+    );
 }
 
 #[test]
@@ -39,13 +42,20 @@ fn voice_file_name_falls_back_to_m4a_when_sender_names_an_executable() {
         "noext",
         "",
     ] {
-        assert_eq!(voice_cache_file_name("123", name), "voice_123.m4a", "{name}");
+        assert_eq!(
+            voice_cache_file_name("123", name),
+            "voice_123.m4a",
+            "{name}"
+        );
     }
 }
 
 #[test]
 fn voice_file_name_drops_path_and_shell_characters_when_msg_id_is_hostile() {
-    assert_eq!(voice_cache_file_name(r"..\..\x&calc", "a.mp3"), "voice_xcalc.mp3");
+    assert_eq!(
+        voice_cache_file_name(r"..\..\x&calc", "a.mp3"),
+        "voice_xcalc.mp3"
+    );
     assert_eq!(voice_cache_file_name("", "a.mp3"), "voice_unknown.mp3");
 }
 
@@ -66,7 +76,13 @@ fn local_image_path_is_refused_when_it_points_at_a_network_or_device_path() {
 
 #[test]
 fn local_image_path_is_refused_when_it_is_relative_or_empty() {
-    for url in ["", "local://", "local://a.png", r"local://..\a.png", "a.png"] {
+    for url in [
+        "",
+        "local://",
+        "local://a.png",
+        r"local://..\a.png",
+        "a.png",
+    ] {
         assert!(local_image_path_from_url(url).is_none(), "{url}");
     }
 }
