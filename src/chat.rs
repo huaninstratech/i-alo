@@ -7890,6 +7890,72 @@ pub fn is_zalo_photo_cdn_url(url: &str) -> bool {
                 || u.contains("zfcloud")))
 }
 
+/// Check that a URL taken from message text is a web image, never a `local://` reference.
+///
+/// Message text is written by the sender. Only the client itself creates `local://`
+/// references (for photos the user sent), so a URL found in text must be `http(s)`.
+pub fn is_remote_photo_url(url: &str) -> bool {
+    let u = url.trim().to_ascii_lowercase();
+    (u.starts_with("http://") || u.starts_with("https://")) && is_zalo_photo_cdn_url(url)
+}
+
+/// Largest local image the thumbnail loader reads into memory.
+pub const MAX_LOCAL_IMAGE_BYTES: u64 = 100 * 1024 * 1024;
+
+/// Resolve a `local://` (or bare-path) image reference to a path on a local disk.
+///
+/// These references are not always ours: history sync stores sender-supplied thumbnails.
+/// Network and device paths are refused because on Windows merely opening
+/// `\\host\share\a.png` makes the OS sign in to `host` over SMB and hands it the user's
+/// NTLM hash. Only absolute local paths pass (`C:\…` on Windows, `/…` elsewhere); a
+/// verbatim `\\?\C:\…` path is unwrapped to `C:\…`.
+pub fn local_image_path_from_url(url: &str) -> Option<std::path::PathBuf> {
+    let raw = url.trim();
+    let raw = raw.strip_prefix("local://").unwrap_or(raw);
+    let raw = raw
+        .strip_prefix(r"\\?\")
+        .filter(|rest| is_windows_drive_path(rest))
+        .unwrap_or(raw);
+    if raw.is_empty() || raw.contains('\0') {
+        return None;
+    }
+    let mut chars = raw.chars();
+    let leading_double_separator = matches!(
+        (chars.next(), chars.next()),
+        (Some('\\' | '/'), Some('\\' | '/'))
+    );
+    // UNC (`\\host\share`, `//host/share`, `\\?\UNC\…`), device (`\\.\…`) and NT (`\??\…`)
+    // paths all leave the local disk.
+    if leading_double_separator || raw.starts_with(r"\??\") || raw.starts_with("/??/") {
+        return None;
+    }
+    let is_local_absolute = if cfg!(windows) {
+        is_windows_drive_path(raw)
+    } else {
+        raw.starts_with('/')
+    };
+    is_local_absolute.then(|| std::path::PathBuf::from(raw))
+}
+
+/// Read a local image for the thumbnail loader.
+///
+/// Returns `None` for network or device paths (see [`local_image_path_from_url`]), for
+/// anything that is not a regular file (`/dev/zero`, directories), and for files larger
+/// than [`MAX_LOCAL_IMAGE_BYTES`].
+pub fn read_local_image(url: &str) -> Option<Vec<u8>> {
+    let path = local_image_path_from_url(url)?;
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_LOCAL_IMAGE_BYTES {
+        return None;
+    }
+    std::fs::read(&path).ok()
+}
+
+fn is_windows_drive_path(path: &str) -> bool {
+    let b = path.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+}
+
 /// Check that a remote URL does not target loopback, private RFC1918, or link-local destinations.
 pub fn is_safe_external_image_url(url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
