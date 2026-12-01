@@ -1,7 +1,7 @@
 import AppKit
 import UserNotifications
 
-let bundleID = "com.ctdoteam1110.ctdozlite.notifications"
+let bundleID = "io.github.huaninstratech.i-alo.notifications"
 struct Payload: Decodable {
     let title: String
     let body: String

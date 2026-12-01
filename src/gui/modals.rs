@@ -677,7 +677,7 @@ impl ZaloGuiApp {
             {
                 close_popup = true;
             } else {
-                const POPUP_TITLE: &str = "ctdozlite — Tin nhắn mới";
+                const POPUP_TITLE: &str = "i-alo — Tin nhắn mới";
                 ctx.request_repaint_after(Duration::from_millis(40));
                 let popup_w = 376.0_f32;
                 // Fits header + one-line name + two-line preview + quick reply; the preview is
@@ -748,7 +748,7 @@ impl ZaloGuiApp {
                                     ui.painter().circle_filled(dr.center(), 4.0, pal.primary);
                                 }
                                 ui.label(
-                                    RichText::new("ctdozlite · Tin nhắn mới")
+                                    RichText::new("i-alo · Tin nhắn mới")
                                         .size(11.5)
                                         .color(pal.text_secondary)
                                         .strong(),
@@ -4494,7 +4494,7 @@ impl ZaloGuiApp {
                                                         ui.vertical(|ui| {
                                                             ui.horizontal(|ui| {
                                                                 ui.label(
-                                                                    RichText::new("ctdozlite")
+                                                                    RichText::new("i-alo")
                                                                         .size(15.0)
                                                                         .color(pal.text_primary)
                                                                         .strong(),
@@ -5595,7 +5595,7 @@ impl ZaloGuiApp {
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(
-                                            "⚠ Lưu ý: Hiện tại ứng dụng không sử dụng máy chủ trung gian, nên chức năng hẹn giờ gửi tin nhắn chỉ khả dụng khi đang chạy ctdozlite.",
+                                            "⚠ Lưu ý: Hiện tại ứng dụng không sử dụng máy chủ trung gian, nên chức năng hẹn giờ gửi tin nhắn chỉ khả dụng khi đang chạy i-alo.",
                                         )
                                         .size(12.5)
                                         .color(warn_fg)

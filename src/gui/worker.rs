@@ -5503,7 +5503,7 @@ const GITHUB_REPO: &str = crate::updater::RELEASE_REPO;
 pub(crate) async fn fetch_github_latest_release() -> Result<UpdateCheckResult, String> {
     let current_ver = env!("CARGO_PKG_VERSION").to_string();
     let client = reqwest::Client::builder()
-        .user_agent(format!("ctdozlite/{current_ver}"))
+        .user_agent(format!("i-alo/{current_ver}"))
         .timeout(Duration::from_secs(12))
         .build()
         .map_err(|e| format!("Khởi tạo HTTP client thất bại: {e}"))?;
@@ -5617,7 +5617,7 @@ async fn apply_github_release_update(
 ) -> Result<bool, String> {
     let expected_sha256 = Some(crate::updater::require_published_sha256(expected_sha256)?);
     let client = reqwest::Client::builder()
-        .user_agent(format!("ctdozlite/{target_version}"))
+        .user_agent(format!("i-alo/{target_version}"))
         .timeout(Duration::from_secs(240))
         .build()
         .map_err(|e| format!("Khởi tạo HTTP client thất bại: {e}"))?;

@@ -19,7 +19,7 @@ const TRAY_MESSAGE: u32 = WM_APP + 1;
 const KEY_SELECT: u32 = NIN_SELECT | 1;
 const OPEN_COMMAND: u32 = 1;
 const QUIT_COMMAND: u32 = 2;
-const CLASS: windows_sys::core::PCWSTR = w!("ctdozlite.NotificationArea");
+const CLASS: windows_sys::core::PCWSTR = w!("i-alo.NotificationArea");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 /// A user action or lifecycle event from the Windows shell.
@@ -169,7 +169,7 @@ impl Tray {
             let hwnd = CreateWindowExW(
                 WS_EX_TOOLWINDOW,
                 CLASS,
-                w!("ctdozlite"),
+                w!("i-alo"),
                 WS_POPUP,
                 0,
                 0,
@@ -228,7 +228,7 @@ impl Tray {
         add_data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         add_data.hIcon = self.icon;
         add_data.uCallbackMessage = TRAY_MESSAGE;
-        add_data.szTip = wide_text("ctdozlite");
+        add_data.szTip = wide_text("i-alo");
         // SAFETY: The callback window is live, and structs are initialized for Shell_NotifyIconW.
         unsafe {
             if Shell_NotifyIconW(NIM_ADD, &add_data) == 0 {
@@ -241,7 +241,7 @@ impl Tray {
             }
             let mut tip_data = icon_data(self.hwnd);
             tip_data.uFlags = NIF_TIP | NIF_SHOWTIP;
-            tip_data.szTip = wide_text("ctdozlite");
+            tip_data.szTip = wide_text("i-alo");
             let _ = Shell_NotifyIconW(NIM_MODIFY, &tip_data);
             true
         }
@@ -256,7 +256,7 @@ impl Tray {
     pub(super) fn notify(&self, body: &str) -> bool {
         let mut data = icon_data(self.hwnd);
         data.uFlags = NIF_INFO;
-        data.szInfoTitle = wide_text("ctdozlite");
+        data.szInfoTitle = wide_text("i-alo");
         data.szInfo = wide_text(body);
         data.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME | NIIF_NOSOUND;
         // SAFETY: The window still owns this icon and data lives through the call.
@@ -366,7 +366,7 @@ fn tray_menu(hwnd: HWND, anchor: WPARAM) -> Option<Action> {
         if menu.is_null() {
             return None;
         }
-        let result = if AppendMenuW(menu, MF_STRING, OPEN_COMMAND as usize, w!("Mở ctdozlite")) != 0
+        let result = if AppendMenuW(menu, MF_STRING, OPEN_COMMAND as usize, w!("Mở i-alo")) != 0
             && AppendMenuW(
                 menu,
                 MF_STRING,
