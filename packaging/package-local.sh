@@ -50,9 +50,9 @@ if [[ "$OS_NAME" == "Darwin" ]]; then
   ICONSET_DIR="$STAGE_DIR/AppIcon.iconset"
   mkdir -p "$ICONSET_DIR"
   for sz in 16 32 128 256 512; do
-    sips -s format png -z "$sz" "$sz" src/assets/app_icon.png --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
+    sips -s format png -z "$sz" "$sz" src/assets/app_icon_1024.png --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
     sz2=$((sz * 2))
-    sips -s format png -z "$sz2" "$sz2" src/assets/app_icon.png --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
+    sips -s format png -z "$sz2" "$sz2" src/assets/app_icon_1024.png --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
   done
   iconutil -c icns "$ICONSET_DIR" -o "$STAGE_DIR/i-alo.app/Contents/Resources/AppIcon.icns" || true
   rm -rf "$ICONSET_DIR"

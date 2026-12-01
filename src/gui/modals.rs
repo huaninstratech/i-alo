@@ -3342,7 +3342,7 @@ impl ZaloGuiApp {
                                                                         ),
                                                                         5.5,
                                                                         Color32::from_rgb(
-                                                                            0, 104, 255,
+                                                                            37, 99, 235,
                                                                         ),
                                                                     );
                                                                     let mock_in = Rect::from_min_size(
@@ -3377,7 +3377,7 @@ impl ZaloGuiApp {
                                                                         mock_out,
                                                                         Rounding::same(4.0),
                                                                         Color32::from_rgb(
-                                                                            0, 104, 255,
+                                                                            37, 99, 235,
                                                                         ),
                                                                     );
 
@@ -3593,7 +3593,7 @@ impl ZaloGuiApp {
                                                     ui.horizontal_wrapped(|ui| {
                                                         ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
                                                         let swatches = [
-                                                            ("Zalo Blue", "#0068FF", Color32::from_rgb(0, 104, 255)),
+                                                            ("i-alo Blue", "#2563EB", Color32::from_rgb(37, 99, 235)),
                                                             ("Atom Blue", "#528BFF", Color32::from_rgb(82, 139, 255)),
                                                             ("Emerald", "#059669", Color32::from_rgb(5, 150, 105)),
                                                             ("Violet", "#7C3AED", Color32::from_rgb(124, 58, 237)),
@@ -4465,7 +4465,7 @@ impl ZaloGuiApp {
                                                         }
                                                     });
                                                     ui.add_space(4.0);
-                                                    ui.label(RichText::new("Env CTDOZ_BASE_URL / CTDOZ_API_KEY / CTDOZ_MODEL luôn thắng settings.").color(pal.text_muted).size(11.0));
+                                                    ui.label(RichText::new("Biến môi trường I_ALO_LLM_BASE_URL / I_ALO_LLM_API_KEY / I_ALO_LLM_MODEL (nếu có) được ưu tiên hơn Cài đặt.").color(pal.text_muted).size(11.0));
                                                     ui.add_space(12.0);
                                                     ui.label(RichText::new("AI tách công việc").color(pal.text_primary).size(12.6).strong());
                                                     ui.add_space(4.0);

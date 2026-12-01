@@ -94,7 +94,7 @@ impl ThemePalette {
     }
 
     pub(super) fn light() -> Self {
-        // Zalo PC Light + layered surface depth + WCAG 2.1 AA contrast (>= 4.5:1)
+        // i-alo light: brand blue #2563EB from the app icon, layered surfaces, WCAG AA (>= 4.5:1)
         Self {
             is_dark: false,
             bg_app: Color32::from_rgb(248, 250, 252),         // #F8FAFC
@@ -109,15 +109,15 @@ impl ThemePalette {
             text_primary: Color32::from_rgb(15, 23, 42),      // #0F172A
             text_secondary: Color32::from_rgb(71, 85, 105),   // #475569
             text_muted: Color32::from_rgb(92, 100, 112),      // #5C6470 (5.22-5.98:1)
-            primary: Color32::from_rgb(0, 104, 255),          // #0068FF (4.75:1 with white)
-            primary_hover: Color32::from_rgb(0, 85, 212),     // #0055D4 (5.65:1 on #E5F1FF)
+            primary: Color32::from_rgb(37, 99, 235),          // #2563EB (5.17:1 with white)
+            primary_hover: Color32::from_rgb(29, 78, 216),    // #1D4ED8 (6.03:1 on #E5F1FF)
             accent_online: Color32::from_rgb(4, 120, 87),     // #047857 (4.79-5.48:1)
             danger: Color32::from_rgb(195, 24, 24),           // #C31818 (5.30-6.06:1)
             danger_text: Color32::from_rgb(195, 24, 24),      // #C31818
             warning: Color32::from_rgb(154, 91, 0),           // #9A5B00 (4.74-5.43:1)
             reaction_star: Color32::from_rgb(154, 91, 0),     // #9A5B00
             code_bg: Color32::from_rgb(241, 245, 249),        // #F1F5F9
-            link_text: Color32::from_rgb(0, 85, 212),         // #0055D4
+            link_text: Color32::from_rgb(29, 78, 216),        // #1D4ED8
             primary_fg: Color32::WHITE,
             bubble_out_bg: Color32::from_rgb(229, 239, 255),  // #E5EFFF
             bubble_out_text: Color32::from_rgb(15, 23, 42),   // #0F172A
@@ -1183,7 +1183,7 @@ pub fn emoji_to_tex_key(emoji: &str) -> &'static str {
 
 pub(super) const APP_ICON_PNG: &[u8] = include_bytes!("../assets/app_icon.png");
 
-/// Decode the embedded 256x256 RGBA application icon for the OS window/taskbar (`ViewportBuilder::with_icon`).
+/// Decode the embedded 256x256 RGBA application icon (rendered from `assets/app_icon.svg`) for the OS window/taskbar (`ViewportBuilder::with_icon`).
 pub fn load_app_icon() -> Option<egui::IconData> {
     let img = image::load_from_memory(APP_ICON_PNG).ok()?.into_rgba8();
     let (width, height) = img.dimensions();

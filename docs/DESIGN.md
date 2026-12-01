@@ -39,8 +39,8 @@ colors:
   light-text-primary: "#0F172A"
   light-text-secondary: "#475569"
   light-text-muted: "#5C6470"
-  light-primary: "#0068FF"
-  light-primary-hover: "#0055D4"
+  light-primary: "#2563EB"
+  light-primary-hover: "#1D4ED8"
   light-online: "#047857"
   light-danger: "#C31818"
   light-warning: "#9A5B00"
@@ -101,7 +101,7 @@ components:
 
 **Creative North Star: "Bàn làm việc ban đêm"** *(tên gọi do người viết đề xuất, chỉnh lại nếu bạn có tên khác)*
 
-i-alo là công cụ để mở cả ngày, không phải trang để ngắm. Giao diện tối, trầm, ít màu: mặt phẳng xám xanh kiểu One Dark làm nền, một màu xanh duy nhất để chỉ hành động, và bong bóng chat giữ dáng quen thuộc của Zalo PC để người dùng không phải học lại. Bản sáng dùng đúng màu xanh Zalo `#0068FF` trên nền trắng và canvas xanh xám nhạt như Zalo PC.
+i-alo là công cụ để mở cả ngày, không phải trang để ngắm. Giao diện trầm, ít màu. Từ 0.1.9, mặc định là bản sáng: nền trắng, canvas xanh xám nhạt; bản tối dùng mặt phẳng xám xanh kiểu One Dark. Cả hai dùng một màu xanh duy nhất để chỉ hành động, và bong bóng chat giữ dáng quen thuộc của Zalo PC để người dùng không phải học lại. Màu xanh đó là xanh thương hiệu i-alo `#2563EB`, lấy từ icon ứng dụng.
 
 Mật độ vừa phải, thiên về đọc nhanh: chữ nhỏ (đa số 11.5–13.5px), bo góc nhỏ (6–8px), viền 1px mảnh thay vì bóng đổ nặng. Biểu cảm nằm ở chi tiết chính xác (avatar, pill cảm xúc, thanh hover), không nằm ở trang trí.
 
@@ -112,12 +112,20 @@ Mật độ vừa phải, thiên về đọc nhanh: chữ nhỏ (đa số 11.5�
 - Mọi chuỗi hiển thị cho người dùng bằng tiếng Việt, font phải hiển thị đủ dấu.
 - Cửa sổ không viền hệ điều hành (`with_decorations(false)`), nên app tự chịu trách nhiệm cho thanh tiêu đề và nút điều khiển.
 
+### Icon ứng dụng
+- Nguồn vector là `src/assets/app_icon.svg`. Hình là bong bóng chat trắng, chữ "i" xanh và hai vạch sóng "a lô", đặt trên ô bo góc 23% tô chuyển `#4F8DFF` → `#1D4FD8`.
+- Các bản dựng sẵn:
+  - `app_icon.png`: 256 px, dùng cho cửa sổ và gói Linux;
+  - `app_icon.ico`: 16–256 px, nhúng vào exe và trình cài Windows;
+  - `app_icon_1024.png`: nguồn cho `AppIcon.icns` trên macOS.
+- Khi đổi icon, dựng lại cả ba tệp từ SVG. Mỗi kích thước của ICO dựng riêng từ vector để giữ nét ở 16–32 px.
+
 ## Colors
 
 Bảng màu xám xanh lạnh, một nhấn xanh dương, màu trạng thái dịu. Nguồn: `ThemePalette::dark()` / `ThemePalette::light()`. Người dùng có thể ghi đè từng màu bằng `theme.json` (`#RRGGBB`), vì vậy **không bao giờ hard-code màu thay cho trường của palette**.
 
 ### Primary
-- **Xanh hành động** (`dark-primary` / `light-primary`): nút chính, viền focus, avatar đang chọn, trạng thái "Đã xem" của tin gửi đi, viền chọn. Bản sáng là xanh Zalo.
+- **Xanh hành động** (`dark-primary` / `light-primary`): nút chính, viền focus, avatar đang chọn, trạng thái "Đã xem" của tin gửi đi, viền chọn. Cả hai bản dùng xanh i-alo `#2563EB`.
 - **Xanh hover** (`*-primary-hover`): trạng thái hover của phần tử dùng primary.
 
 ### Neutral

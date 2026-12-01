@@ -2,14 +2,19 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 use zalo_rust::llm::{
-    chat, classify_status, endpoint_host, parse_chat_reply, resolve_endpoint_strict,
+    chat, classify_status, endpoint_host, llm_env, parse_chat_reply, resolve_endpoint_strict,
     test_connection, ChatMsg, ChatOpts, LlmEndpoint, LlmError,
 };
 
 fn env_overrides_present() -> bool {
-    ["CTDOZ_BASE_URL", "CTDOZ_MODEL"]
-        .iter()
-        .any(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
+    [
+        "I_ALO_LLM_BASE_URL",
+        "I_ALO_LLM_MODEL",
+        "CTDOZ_BASE_URL",
+        "CTDOZ_MODEL",
+    ]
+    .iter()
+    .any(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
 }
 
 /// Serve exactly one HTTP response on localhost and hand back the raw request text.
@@ -230,4 +235,24 @@ fn unconfigured_endpoint_fails_without_network() {
         ))
         .unwrap_err();
     assert_eq!(err, LlmError::NotConfigured);
+}
+
+#[test]
+fn llm_env_prefers_the_i_alo_name_and_falls_back_to_the_old_one() {
+    // A probe name no other test reads, so setting it cannot race them.
+    let (current, legacy) = ("I_ALO_LLM_ENV_PROBE", "CTDOZ_ENV_PROBE");
+    std::env::remove_var(current);
+    std::env::set_var(legacy, "legacy");
+    assert_eq!(llm_env("ENV_PROBE").as_deref(), Some("legacy"));
+    std::env::set_var(current, "  ");
+    assert_eq!(
+        llm_env("ENV_PROBE").as_deref(),
+        Some("legacy"),
+        "a blank value counts as unset"
+    );
+    std::env::set_var(current, "current");
+    assert_eq!(llm_env("ENV_PROBE").as_deref(), Some("current"));
+    std::env::remove_var(current);
+    std::env::remove_var(legacy);
+    assert_eq!(llm_env("ENV_PROBE"), None);
 }
