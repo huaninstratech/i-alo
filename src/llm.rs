@@ -223,6 +223,8 @@ pub struct ChatReply {
     pub model: String,
     pub prompt_tokens: Option<u64>,
     pub completion_tokens: Option<u64>,
+    /// `choices[0].finish_reason` (`stop`, `length`, ...), when the provider reports it.
+    pub finish_reason: Option<String>,
 }
 
 /// Why an LLM call failed; decides between retrying, backing off and pausing.
@@ -315,7 +317,21 @@ pub fn parse_chat_reply(body: &serde_json::Value) -> Result<ChatReply, LlmError>
             .to_string(),
         prompt_tokens: tokens("prompt_tokens"),
         completion_tokens: tokens("completion_tokens"),
+        finish_reason: body
+            .get("choices")
+            .and_then(|c| c.get(0))
+            .and_then(|c| c.get("finish_reason"))
+            .and_then(|f| f.as_str())
+            .map(str::to_string),
     })
+}
+
+impl ChatReply {
+    /// A reasoning model (DeepSeek V4, o-series) spent the whole `max_tokens` budget on hidden
+    /// reasoning and returned no answer.
+    pub fn ran_out_of_tokens(&self) -> bool {
+        self.content.trim().is_empty() && self.finish_reason.as_deref() == Some("length")
+    }
 }
 
 fn http_client() -> Result<&'static reqwest::Client, LlmError> {
