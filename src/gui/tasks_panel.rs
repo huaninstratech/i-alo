@@ -884,6 +884,7 @@ impl ZaloGuiApp {
                 ui.label(
                     RichText::new("Công việc")
                         .size(18.0)
+                        .family(font_family_semibold())
                         .strong()
                         .color(pal.text_primary),
                 );
@@ -1040,6 +1041,7 @@ impl ZaloGuiApp {
                     ui.label(
                         RichText::new(&scope_title)
                             .size(17.0)
+                            .family(font_family_semibold())
                             .strong()
                             .color(pal.text_primary),
                     );
@@ -1255,6 +1257,7 @@ fn render_kanban_column(
             ui.label(
                 RichText::new(view.column.label())
                     .size(13.0)
+                    .family(font_family_semibold())
                     .strong()
                     .color(pal.text_primary),
             );

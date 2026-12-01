@@ -53,15 +53,15 @@ colors:
   light-bubble-in-meta: "#5C6470"
 typography:
   body:
-    fontFamily: "Be Vietnam Pro"
+    fontFamily: "Segoe UI (Windows) / Be Vietnam Pro"
     fontSize: "13.5px"
     fontWeight: 400
   caption:
-    fontFamily: "Be Vietnam Pro"
+    fontFamily: "Segoe UI (Windows) / Be Vietnam Pro"
     fontSize: "11.5px"
     fontWeight: 400
   label:
-    fontFamily: "Be Vietnam Pro"
+    fontFamily: "Segoe UI (Windows) / Be Vietnam Pro"
     fontSize: "12.5px"
     fontWeight: 600
 rounded:
@@ -157,12 +157,16 @@ Bảng màu xám xanh lạnh, một nhấn xanh dương, màu trạng thái dị
 
 ## Typography
 
-**Font chính:** Be Vietnam Pro (`BeVietnamPro-Regular.ttf` + `BeVietnamPro-SemiBold.ttf` đóng gói sẵn, bảo đảm đủ dấu tiếng Việt và phân cấp đậm/nhạt rõ ràng)
+**Font chính:**
+- **Windows:** Segoe UI (Regular + Semibold), cùng font với Zalo PC. Font được đọc từ `%WINDIR%\Fonts` lúc chạy, không đóng gói theo app vì giấy phép không cho phép. Cỡ chữ được nhân 1,06 để chữ to bằng Be Vietnam Pro (chiều cao chữ thường 0,50 em so với 0,53 em).
+- **macOS, Linux, hoặc khi máy thiếu Segoe UI:** Be Vietnam Pro (`BeVietnamPro-Regular.ttf` + `BeVietnamPro-SemiBold.ttf` đóng gói sẵn, đủ dấu tiếng Việt).
+- Người dùng đổi được trong **Cài đặt → Giao diện → Phông chữ hiển thị**. Giá trị lưu `default` luôn đi theo nền tảng (`resolve_ui_font` trong `src/gui/theme.rs`).
+- **Nét đậm thật** (họ `semibold`) dùng cho tiêu đề hội thoại, tên hội thoại chưa đọc và tiêu đề trang. `RichText::strong()` chỉ đổi màu, không đổi nét.
 **Font biểu tượng:** Lucide (`lucide.ttf` đóng gói sẵn, dùng cho toàn bộ icon UI dạng glyph)
 **Emoji:** ảnh màu Twemoji v17.0.3 (`src/assets/emoji/twemoji72.pack`, đồ hoạ © Twitter, Inc. và các cộng tác viên, giấy phép CC-BY 4.0, xem `TWEMOJI-LICENSE-GRAPHICS.txt`) vẽ đè lên glyph emoji; Noto Emoji (`NotoEmoji-Regular.ttf`, OFL) là glyph đơn sắc giữ chỗ và dự phòng.
 **Dự phòng:** font hệ thống cho CJK (YaHei, SimSun, Malgun, YuGothic, PingFang, Noto CJK), chỉ nạp khi cần.
 
-**Character:** Sans hình học, gọn, đọc tốt ở cỡ nhỏ và với dấu tiếng Việt chồng. Không dùng font thứ hai cho chữ; icon luôn là Lucide hoặc ảnh emoji đóng gói.
+**Character:** Sans gọn, quen mắt với người dùng Zalo, đọc tốt ở cỡ nhỏ và với dấu tiếng Việt chồng. Không trộn hai font chữ trên cùng màn hình; icon luôn là Lucide hoặc ảnh emoji đóng gói.
 
 ### Hierarchy
 Cỡ thực tế đang dùng nhiều nhất (đếm trong `messages.rs`/`workspace.rs`), từ nhỏ đến lớn:
@@ -265,4 +269,4 @@ Hình khối mềm nhưng nhỏ. Bo góc theo bậc, đếm từ code: **8px** (
 - **Don't** tự cộng, đoán hay bịa số (cảm xúc, chưa đọc, thành viên). Chỉ hiển thị dữ liệu máy chủ đã xác nhận.
 - **Don't** để nội dung bị cắt ở mép phải khi cửa sổ hẹp.
 - **Don't** chặn luồng giao diện bằng I/O hoặc đợi mạng.
-- **Don't** dùng font khác ngoài Be Vietnam Pro và Lucide cho giao diện.
+- **Don't** gọi thẳng một font chữ trong mã giao diện. Dùng `FontFamily::Proportional` hoặc `font_family_semibold()`, để lựa chọn phông chữ của người dùng có hiệu lực ở mọi nơi.

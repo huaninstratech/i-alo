@@ -5,6 +5,13 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Changed (Thay đổi)
+- **Phông chữ mặc định trên Windows là Segoe UI, cùng font với Zalo PC**, thay cho Be Vietnam Pro:
+  - Chữ hẹp và quen mắt hơn; cỡ chữ tin nhắn tương đương 15 px như Zalo.
+  - Tiêu đề hội thoại, tên hội thoại chưa đọc và tiêu đề trang Công việc dùng nét đậm thật (Semibold).
+  - Máy đang để "Mặc định" tự chuyển sang Segoe UI. Muốn giữ font cũ: **Cài đặt → Giao diện → Phông chữ hiển thị → Be Vietnam Pro**.
+  - macOS và Linux vẫn dùng Be Vietnam Pro.
+
 ## [0.1.10] - 2026-12-01
 
 ### Added (Tính năng mới)

@@ -1811,7 +1811,11 @@ impl ZaloGuiApp {
                                     is_muted,
                                 );
                                 let avail_name_w = (row_rect.right() - name_x - reserved_right).max(24.0);
-                                let name_font = FontId::proportional(14.0);
+                                let name_font = if self.unread_counts.get(&t.id).copied().unwrap_or(0) > 0 {
+                                    FontId::new(14.0, font_family_semibold())
+                                } else {
+                                    FontId::proportional(14.0)
+                                };
                                 let display_name = fit_text_to_width(ui, &t.name, &name_font, avail_name_w);
                                 let name_clip = Rect::from_min_max(
                                     Pos2::new(name_x, row_rect.top()),
@@ -5822,6 +5826,7 @@ impl ZaloGuiApp {
                                                         name_max,
                                                     ))
                                                     .size(15.0)
+                                                    .family(font_family_semibold())
                                                     .color(pal.text_primary)
                                                     .strong(),
                                                 )
