@@ -5,6 +5,8 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-01
+
 ### Added (Tính năng mới)
 - **Tóm tắt hội thoại bằng AI thật:**
   - Nút **✨ Tóm tắt bằng AI** trong ngăn nhóm thay cho nút "sắp có". Cũng có ở menu chuột phải hội thoại và mục **Công việc**.
