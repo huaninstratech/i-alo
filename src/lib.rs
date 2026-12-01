@@ -57,6 +57,8 @@ pub mod llm;
 pub mod secrets;
 /// AI task extraction from conversations the user enabled (ADR 0007).
 pub mod ai_tasks;
+/// IDrive e2 (S3-compatible) storage client and settings (ADR 0008).
+pub mod cloud;
 /// Fire-and-forget OS desktop banners + notification sound for chat events.
 /// Shared backend for chat/message/reaction banners
 /// (DailyNotifier is intentionally NOT used: its payload is hardcoded generic).

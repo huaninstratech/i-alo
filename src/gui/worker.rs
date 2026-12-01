@@ -585,6 +585,16 @@ pub enum WorkerCmd {
         task_id: String,
         change: crate::ai_tasks::AiTaskChange,
     },
+    /// Read `cloud_config.json`; answers [`GuiEvent::CloudConfigLoaded`].
+    CloudLoadConfig,
+    /// Save cloud settings; `secret` Some(non-empty) stores the e2 secret key, Some(empty)
+    /// deletes it. Answers [`GuiEvent::CloudConfigLoaded`].
+    CloudSaveConfig {
+        cfg: crate::cloud::config::CloudConfig,
+        secret: Option<zeroize::Zeroizing<String>>,
+    },
+    /// Probe the e2 bucket end to end; answers [`GuiEvent::CloudTestResult`].
+    CloudTestConnection,
     Logout,
     /// Clear active credentials, `app_lock.json`, and all multi-account session snapshots,
     /// then sign out without preserving credentials (`Forgot passcode` flow).
@@ -5136,6 +5146,26 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                             });
                         }
                         WorkerCmd::SetAiConfig(cfg) => crate::ai_tasks::set_runtime_config(cfg),
+                        WorkerCmd::CloudLoadConfig => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let _ = gui_tx_clone.send(cloud_config_event(None));
+                            });
+                        }
+                        WorkerCmd::CloudSaveConfig { cfg, secret } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let outcome = save_cloud_config(cfg, secret);
+                                let _ = gui_tx_clone.send(cloud_config_event(Some(outcome)));
+                            });
+                        }
+                        WorkerCmd::CloudTestConnection => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                let steps = test_cloud_connection().await;
+                                let _ = gui_tx_clone.send(GuiEvent::CloudTestResult(steps));
+                            });
+                        }
                         WorkerCmd::AiLoadState => {
                             let gui_tx_clone = gui_tx.clone();
                             tokio::task::spawn_blocking(move || {
@@ -5656,6 +5686,68 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
         let _ = gui_tx_spawn_err.send(GuiEvent::StatusUpdate(format!(
             "Không thể khởi tạo luồng nền zalo-worker: {err}"
         )));
+    }
+}
+
+/// Current cloud settings plus whether an e2 secret is stored.
+fn cloud_config_event(message: Option<Result<String, String>>) -> GuiEvent {
+    use crate::cloud::config::{CloudConfig, CONFIG_FILE, E2_SECRET};
+    let cfg = CloudConfig::load_from(std::path::Path::new(CONFIG_FILE));
+    let secret_stored = crate::secrets::default_store()
+        .get(E2_SECRET)
+        .is_ok_and(|s| s.is_some());
+    GuiEvent::CloudConfigLoaded {
+        cfg,
+        secret_stored,
+        message,
+    }
+}
+
+/// Validate and store cloud settings; the secret goes to the OS credential store only.
+fn save_cloud_config(
+    mut cfg: crate::cloud::config::CloudConfig,
+    secret: Option<zeroize::Zeroizing<String>>,
+) -> Result<String, String> {
+    use crate::cloud::config::{CONFIG_FILE, E2_SECRET};
+    if !cfg.endpoint.trim().is_empty() {
+        cfg.endpoint = crate::endpoints::validate_e2_endpoint(&cfg.endpoint)?;
+    }
+    cfg.region = cfg.region.trim().to_string();
+    cfg.bucket = cfg.bucket.trim().to_string();
+    cfg.access_key_id = cfg.access_key_id.trim().to_string();
+    cfg.save_to(std::path::Path::new(CONFIG_FILE))
+        .map_err(|e| format!("Không lưu được cấu hình e2: {e}"))?;
+    let store = crate::secrets::default_store();
+    match secret {
+        Some(s) if s.trim().is_empty() => store
+            .delete(E2_SECRET)
+            .map_err(|e| format!("{e} ({})", store.label()))?,
+        Some(s) => store
+            .set(E2_SECRET, s.trim())
+            .map_err(|e| format!("{e} ({})", store.label()))?,
+        None => {}
+    }
+    Ok("Đã lưu cấu hình e2".to_string())
+}
+
+/// Build the client from saved settings and run the probe.
+async fn test_cloud_connection() -> Vec<crate::cloud::ProbeStep> {
+    let built = tokio::task::spawn_blocking(|| {
+        use crate::cloud::config::{CloudConfig, CONFIG_FILE};
+        CloudConfig::load_from(std::path::Path::new(CONFIG_FILE))
+            .client(crate::secrets::default_store())
+    })
+    .await;
+    match built {
+        Ok(Ok(client)) => crate::cloud::probe(&client, &crate::account_manager::active_uin()).await,
+        Ok(Err(e)) => vec![crate::cloud::ProbeStep {
+            label: "Cấu hình",
+            result: Err(e.to_string()),
+        }],
+        Err(_) => vec![crate::cloud::ProbeStep {
+            label: "Cấu hình",
+            result: Err("Không đọc được cấu hình".to_string()),
+        }],
     }
 }
 

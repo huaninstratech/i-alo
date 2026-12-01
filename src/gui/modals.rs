@@ -1660,6 +1660,7 @@ impl ZaloGuiApp {
                                             (SettingsTab::Notifications, lucide::BELL, "Thông báo"),
                                             (SettingsTab::Messages, lucide::MESSAGE_SQUARE, "Tin nhắn"),
                                             (SettingsTab::Utilities, lucide::SLIDERS, "Tiện ích"),
+                                            (SettingsTab::Cloud, lucide::CLOUD, "Lưu trữ đám mây"),
                                             (SettingsTab::Update, lucide::SPARKLES, "Cập nhật"),
                                         ];
                                         for (tab, icon, title) in tabs {
@@ -1789,6 +1790,7 @@ impl ZaloGuiApp {
                                         SettingsTab::Notifications => "Thông báo",
                                         SettingsTab::Messages => "Tin nhắn",
                                         SettingsTab::Utilities => "Tiện ích",
+                                        SettingsTab::Cloud => "Lưu trữ đám mây",
                                         SettingsTab::Update => "Cập nhật",
                                     };
                                     ui.label(
@@ -4481,6 +4483,7 @@ impl ZaloGuiApp {
                                                     ui.label(RichText::new("Bật cho từng hội thoại: chuột phải hội thoại → «Bật AI tách công việc». Kết quả nằm ở mục Công việc trên thanh bên trái. Ứng dụng không bao giờ tự gửi tin nhắn.").color(pal.text_muted).size(11.0));
                                                 });
                                         }
+                                        SettingsTab::Cloud => self.render_cloud_settings(ui, pal),
                                         SettingsTab::Update => {
                                             let cur_ver = env!("CARGO_PKG_VERSION");
                                             let info_opt = self.update_info.clone();

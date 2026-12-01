@@ -23,6 +23,7 @@ use crate::session::Session;
 
 mod app_lock_ui;
 pub(crate) mod attachments;
+mod cloud_panel;
 mod color_emoji;
 pub(crate) mod messages;
 mod modals;
@@ -902,6 +903,14 @@ pub enum GuiEvent {
     },
     /// Vietnamese status of the AI scheduler (configuration or provider problems).
     AiStatus(String),
+    /// Cloud settings as stored, whether a secret key is stored, and the save outcome.
+    CloudConfigLoaded {
+        cfg: crate::cloud::config::CloudConfig,
+        secret_stored: bool,
+        message: Option<Result<String, String>>,
+    },
+    /// Terminal result of `WorkerCmd::CloudTestConnection`.
+    CloudTestResult(Vec<crate::cloud::ProbeStep>),
     UpdateDownloadStatus {
         downloading: bool,
         message: String,
@@ -1245,6 +1254,7 @@ enum SettingsTab {
     Notifications,
     Messages,
     Utilities,
+    Cloud,
     Update,
 }
 fn settings_default_true() -> bool {
@@ -1941,6 +1951,14 @@ pub struct ZaloGuiApp {
     ai_status_line: Option<String>,
     /// `ai_tasks_seen_at_ms` before the page was opened, for the "Mới" markers.
     ai_tasks_prev_seen_ms: i64,
+    /// Editable copy of `cloud_config.json`.
+    cloud_cfg: crate::cloud::config::CloudConfig,
+    /// New e2 secret key typed in Settings; sent to the credential store, never saved to JSON.
+    cloud_secret_draft: String,
+    cloud_secret_stored: bool,
+    cloud_test: Option<Vec<crate::cloud::ProbeStep>>,
+    cloud_test_pending: bool,
+    cloud_status: Option<String>,
     profile_menu_open: bool,
     /// "Xoá dữ liệu tin nhắn cục bộ" is pending confirmation (#21).
     wipe_confirm_open: bool,
@@ -2377,6 +2395,12 @@ impl ZaloGuiApp {
             ai_consent: None,
             ai_status_line: None,
             ai_tasks_prev_seen_ms: 0,
+            cloud_cfg: crate::cloud::config::CloudConfig::default(),
+            cloud_secret_draft: String::new(),
+            cloud_secret_stored: false,
+            cloud_test: None,
+            cloud_test_pending: false,
+            cloud_status: None,
             profile_menu_open: false,
             wipe_confirm_open: false,
             logout_confirm_open: false,
@@ -2612,6 +2636,7 @@ impl ZaloGuiApp {
             let _ = wtx.send(WorkerCmd::CheckForUpdates { silent: true });
             app.send_ai_config();
             let _ = wtx.send(WorkerCmd::AiLoadState);
+            let _ = wtx.send(WorkerCmd::CloudLoadConfig);
             let plaintext_key = zeroize::Zeroizing::new(app.settings.llm_api_key.clone());
             if plaintext_key.trim().is_empty() {
                 let _ = wtx.send(WorkerCmd::QueryLlmKeyStatus {
@@ -5553,6 +5578,29 @@ impl ZaloGuiApp {
                         }
                         self.settings.save();
                     }
+                }
+                GuiEvent::CloudConfigLoaded {
+                    cfg,
+                    secret_stored,
+                    message,
+                } => {
+                    self.cloud_cfg = cfg;
+                    self.cloud_secret_stored = secret_stored;
+                    match message {
+                        Some(Ok(text)) => {
+                            self.show_toast(text.clone());
+                            self.cloud_status = Some(text);
+                        }
+                        Some(Err(text)) => {
+                            self.show_toast(format!("⚠️ {text}"));
+                            self.cloud_status = Some(format!("⚠️ {text}"));
+                        }
+                        None => {}
+                    }
+                }
+                GuiEvent::CloudTestResult(steps) => {
+                    self.cloud_test_pending = false;
+                    self.cloud_test = Some(steps);
                 }
                 GuiEvent::AiStatus(status) => {
                     if self.ai_status_line.as_deref() != Some(status.as_str()) {

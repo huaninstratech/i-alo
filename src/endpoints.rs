@@ -54,3 +54,54 @@ pub fn service(key: &str) -> Option<&'static str> {
         .find(|(k, _)| *k == key)
         .map(|(_, v)| *v)
 }
+
+/// Whether `host` is an IDrive e2 S3 endpoint (`*.idrivee2.com` or `*.idrivee2-<n>.com`).
+pub fn is_idrive_e2_host(host: &str) -> bool {
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    if host.ends_with(".idrivee2.com") {
+        return true;
+    }
+    let Some(rest) = host.strip_suffix(".com") else {
+        return false;
+    };
+    let Some(label) = rest.rsplit('.').next() else {
+        return false;
+    };
+    rest.contains('.')
+        && label
+            .strip_prefix("idrivee2-")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Normalize an IDrive e2 endpoint to `https://host`, refusing other schemes, ports,
+/// credentials, paths and hosts outside IDrive e2.
+///
+/// # Errors
+/// Returns a Vietnamese message naming what is wrong.
+pub fn validate_e2_endpoint(endpoint: &str) -> Result<String, String> {
+    let raw = endpoint.trim();
+    let with_scheme = if raw.contains("://") {
+        raw.to_string()
+    } else {
+        format!("https://{raw}")
+    };
+    let url = reqwest::Url::parse(&with_scheme)
+        .map_err(|_| "Endpoint e2 không phải URL hợp lệ".to_string())?;
+    if url.scheme() != "https" {
+        return Err("Endpoint e2 phải dùng https".into());
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("Endpoint e2 không được chứa tài khoản/mật khẩu".into());
+    }
+    if url.port().is_some_and(|p| p != 443) {
+        return Err("Endpoint e2 chỉ dùng cổng 443".into());
+    }
+    if !(url.path() == "/" || url.path().is_empty()) || url.query().is_some() {
+        return Err("Endpoint e2 chỉ gồm tên máy chủ, không có đường dẫn".into());
+    }
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    if !is_idrive_e2_host(&host) {
+        return Err(format!("«{host}» không phải endpoint IDrive e2"));
+    }
+    Ok(format!("https://{host}"))
+}
