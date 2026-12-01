@@ -97,5 +97,6 @@ Tier 3 additionally requires: ADR link, capture/evidence reference (`re-notes/..
 ## 6. Releases
 
 - Release tags follow `v<major>.<minor>.<patch>`; `v*` triggers `.github/workflows/ci-release.yml`.
+- CI, packaging and release builds run on GitHub Actions only. The Gitea mirror runs no workflows: `.gitea/workflows/` holds no workflow file, and the root jobs are guarded by `github.server_url` (see `.gitea/workflows/README.md`). Run `cargo test --locked` locally before merging a Gitea PR.
 - A release PR must list the artifact matrix and the tested platforms.
 - Never tag from a dirty worktree or an unsigned-off CI run.
