@@ -1,6 +1,6 @@
 ---
 name: Báo lỗi (Bug Report)
-about: Báo cáo lỗi gặp phải khi sử dụng ctdozlite
+about: Báo cáo lỗi gặp phải khi sử dụng i-alo
 title: "bug: "
 labels: ["bug"]
 ---
@@ -9,7 +9,7 @@ labels: ["bug"]
 
 ## Môi trường
 - **Hệ điều hành:** (ví dụ: Windows 11 23H2 / macOS 15.2 Apple Silicon / Ubuntu 24.04)
-- **Phiên bản `ctdozlite`:** (xem góc trên bên trái cửa sổ ứng dụng hoặc chạy `ctdozlite --version`)
+- **Phiên bản `i-alo`:** (xem góc trên bên trái cửa sổ ứng dụng hoặc chạy `i-alo --version`)
 - **Chế độ chạy:** GUI (`--gui`) / TUI (`--tui`) / Headless (`--mcp` hoặc `--api-port`)
 
 ## Các bước tái hiện
@@ -22,7 +22,7 @@ labels: ["bug"]
 - **Kỳ vọng:** ...
 
 ## Log (`--dev`)
-Chạy lại với `ctdozlite --gui --dev` và dán đoạn log liên quan tại đây (nhớ xoá thông tin nhạy cảm / cookie nếu có):
+Chạy lại với `i-alo --gui --dev` và dán đoạn log liên quan tại đây (nhớ xoá thông tin nhạy cảm / cookie nếu có):
 ```text
 
 ```

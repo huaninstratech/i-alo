@@ -1,12 +1,12 @@
-# ctdozlite
+# i-alo
 
 **[Tiếng Việt](README.md)** · **[English](docs/i18n/README_EN.md)** · **[한국어](docs/i18n/README_KO.md)** · **[日本語](docs/i18n/README_JA.md)** · **[简体中文](docs/i18n/README_ZH.md)**
 
 
 Client Zalo Desktop viết bằng Rust (`eframe`/`egui` + `ratatui`), giao tiếp trực tiếp với hệ thống API và WebSocket của Zalo Web/PC mà không qua Electron hay Chromium.
 
-- **Trang chủ dự án (Website & Tải nhanh):** [https://ctdozlite.ctdo.net/](https://ctdozlite.ctdo.net/)
-- **Gói cài đặt dựng sẵn (Releases):** [https://github.com/ctdoteam1110/ctdozlite/releases](https://github.com/ctdoteam1110/ctdozlite/releases)
+- **Nguồn gốc:** i-alo được tách từ [ctdozlite](https://github.com/ctdoteam1110/ctdozlite) của ctdoteam1110 (giấy phép MIT OR Apache-2.0), có thêm các bản vá bảo mật và chế độ máy đại diện.
+- **Gói cài đặt dựng sẵn (Releases):** [https://github.com/huaninstratech/i-alo/releases](https://github.com/huaninstratech/i-alo/releases)
 - **Tính năng nào đang chạy?** [Tính năng & giới hạn](docs/TINH_NANG.md) · [Đã biết](docs/DA_BIET.md) · [Xử lý sự cố](docs/KHAC_PHUC_SU_CO.md)
 
 > Chưa rõ tính năng bạn cần đã hoạt động chưa? Đọc [Tính năng & giới hạn](docs/TINH_NANG.md) **trước khi** mở issue — bảng đó ghi rõ cái gì đang chạy, cái gì chỉ chạy một phần và issue nào đang theo dõi.
@@ -25,15 +25,15 @@ Client Zalo Desktop viết bằng Rust (`eframe`/`egui` + `ratatui`), giao tiế
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue.svg)](https://github.com/ctdoteam1110/ctdozlite/releases)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
-![Giao diện ctdozlite Native trên Windows](docs/assets/demo-windows.png)
+![Giao diện i-alo Native trên Windows](docs/assets/demo-windows.png)
 
 ---
 
 ## Tổng quan
 
-Bản Zalo PC chính thức đóng gói trên Electron thường chiếm 350–600 MB RAM khi chạy nền. `ctdozlite` được viết lại từ đầu bằng Rust dựa trên phân tích luồng giao thức của Zalo Web/PC (`zpw_ver=694`, `zpw_type=30`), tập trung vào tốc độ phản hồi, mức tiêu thụ tài nguyên thấp và khả năng đóng gói thành một binary duy nhất.
+Bản Zalo PC chính thức đóng gói trên Electron thường chiếm 350–600 MB RAM khi chạy nền. `i-alo` được viết lại từ đầu bằng Rust dựa trên phân tích luồng giao thức của Zalo Web/PC (`zpw_ver=694`, `zpw_type=30`), tập trung vào tốc độ phản hồi, mức tiêu thụ tài nguyên thấp và khả năng đóng gói thành một binary duy nhất.
 
-| Chỉ số thực tế | Zalo PC 26.10.11 (Electron) | ctdozlite (Rust Native — Kết quả đo mới nhất) |
+| Chỉ số thực tế | Zalo PC 26.10.11 (Electron) | i-alo (Rust Native — Kết quả đo mới nhất) |
 |---|---|---|
 | **RAM khi chờ (Working Set)** | **1.800 – 1.975 MB** | **~156,1 MB** khi chờ / **~162,1 MB** khi nạp đầy đủ DB & hội thoại *(Private: ~61,6 – 80,4 MB, tiết kiệm >91% RAM)* |
 | **Số tiến trình chạy nền** | 7 tiến trình | **1 tiến trình duy nhất** |
@@ -184,7 +184,7 @@ Hướng dẫn cài đặt chi tiết (Linux, Windows, macOS Apple Silicon `arm6
 
 > [!IMPORTANT]
 > **Phiên bản iOS — Dùng 1 tài khoản Zalo song song trên 2 máy (Sắp ra mắt):**
-> Bản iOS của `ctdozlite` hoạt động dưới dạng phiên phụ (`zpw_type=30`), cho phép đăng nhập và sử dụng **chung 1 tài khoản Zalo song song trên 2 máy điện thoại** mà không làm văng thiết bị chính. Hiện tại tài khoản Apple Developer của mình vừa bị Apple thu hồi chứng chỉ và phần giao diện cảm ứng chưa hoàn thiện trọn vẹn, nên gói `.ipa` sẽ sớm được bổ sung trong bản cập nhật tới.
+> Bản iOS của `i-alo` hoạt động dưới dạng phiên phụ (`zpw_type=30`), cho phép đăng nhập và sử dụng **chung 1 tài khoản Zalo song song trên 2 máy điện thoại** mà không làm văng thiết bị chính. Hiện tại tài khoản Apple Developer của mình vừa bị Apple thu hồi chứng chỉ và phần giao diện cảm ứng chưa hoàn thiện trọn vẹn, nên gói `.ipa` sẽ sớm được bổ sung trong bản cập nhật tới.
 
 ---
 
@@ -203,11 +203,11 @@ Cài đặt *Visual Studio Build Tools* (chọn *Desktop development with C++* v
 ```powershell
 winget install Gyan.FFmpeg
 git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+cd i-alo
 $env:CMAKE_POLICY_VERSION_MINIMUM = "3.5"
 cargo build --release
 ```
-Binary đầu ra: `target\release\ctdozlite.exe`
+Binary đầu ra: `target\release\i-alo.exe`
 
 ### 3. Linux (Debian / Ubuntu / Fedora / Arch)
 Cài đặt các gói thư viện hệ thống cho âm thanh (`ALSA`) và cửa sổ (`X11` / `Wayland` / `GTK3`):
@@ -235,20 +235,20 @@ Cài đặt các gói thư viện hệ thống cho âm thanh (`ALSA`) và cửa 
 Biên dịch:
 ```bash
 git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+cd i-alo
 CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build --release
 ```
-Binary đầu ra: `target/release/ctdozlite`
+Binary đầu ra: `target/release/i-alo`
 
 ### 4. macOS (Apple Silicon ARM64 & Intel x86_64)
 ```bash
 xcode-select --install
 brew install cmake ffmpeg
 git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+cd i-alo
 cargo build --release
 ```
-Binary đầu ra: `target/release/ctdozlite` *(Tự động liên kết tĩnh `libopus.a` qua `.cargo/config.toml` + `packaging/macos/toolchain-*.cmake`, không cần cài `opus` rời qua Homebrew)*.
+Binary đầu ra: `target/release/i-alo` *(Tự động liên kết tĩnh `libopus.a` qua `.cargo/config.toml` + `packaging/macos/toolchain-*.cmake`, không cần cài `opus` rời qua Homebrew)*.
 
 ---
 
@@ -256,26 +256,26 @@ Binary đầu ra: `target/release/ctdozlite` *(Tự động liên kết tĩnh `l
 
 ### Chạy giao diện đồ họa (GUI - mặc định)
 ```bash
-./target/release/ctdozlite --gui
+./target/release/i-alo --gui
 ```
 - Quét mã QR bằng ứng dụng Zalo trên điện thoại và xác nhận đăng nhập.
 - Khi gõ các từ/cụm từ cảm xúc trong ô chat (`xin chào`, `cảm ơn`, `khóc`, `nhớ`, `cố lên`, `mệt quá`, `đi chơi`...), thanh gợi ý nhãn dán sẽ tự động hiển thị phía trên ô nhập. Có thể bấm chuột hoặc dùng phím `↑` `←` `→` `Enter` để chọn và gửi nhanh, hoặc nhấn `Esc` để đóng.
 
 ### Chạy giao diện dòng lệnh (TUI)
 ```bash
-./target/release/ctdozlite --tui --qr
+./target/release/i-alo --tui --qr
 ```
 - Điều hướng bằng `↑`/`↓` (hoặc `j`/`k`), nhấn `Enter` để gửi tin nhắn, `Tab` để đổi vùng chọn, `r` để làm mới danh sách và `q` để thoát.
 
 ### Chế độ chẩn đoán giao thức (Dev Inspector)
 ```bash
-./target/release/ctdozlite --gui --dev
+./target/release/i-alo --gui --dev
 ```
 - Hiển thị thêm bảng kiểm tra request/response, thời gian phản hồi, payload đã giải mã và trạng thái khóa phiên.
 
 ### Đăng xuất và xóa phiên
 ```bash
-./target/release/ctdozlite --logout
+./target/release/i-alo --logout
 ```
 
 ---
@@ -291,7 +291,7 @@ Workflow GitHub Actions tại [`.github/workflows/ci-release.yml`](.github/workf
   - `.AppImage` (gói thực thi độc lập chạy trên mọi bản Linux)
   - `.tar.gz` bản chuẩn và legacy (kèm script `install.sh` / `uninstall.sh`)
 - **Windows:** bộ cài `.exe` và bản portable `.exe` ([`packaging/windows/installer.iss`](packaging/windows/installer.iss))
-- **macOS (Apple Silicon + Intel + Universal):** `ctdozlite-<version>-macos-arm64.dmg` (Chip M1/M2/M3/M4), `ctdozlite-<version>-macos-x86_64.dmg` (Mac Intel), và `ctdozlite-<version>-macos.dmg` (Universal Binary `lipo`) ([`packaging/macos/Info.plist`](packaging/macos/Info.plist))
+- **macOS (Apple Silicon + Intel + Universal):** `i-alo-<version>-macos-arm64.dmg` (Chip M1/M2/M3/M4), `i-alo-<version>-macos-x86_64.dmg` (Mac Intel), và `i-alo-<version>-macos.dmg` (Universal Binary `lipo`) ([`packaging/macos/Info.plist`](packaging/macos/Info.plist))
 
 ---
 
@@ -366,9 +366,9 @@ Dự án ghi nhận các thành viên có đóng góp mã nguồn tiêu biểu t
 | 6 | **Khoai Possible** | `macOS` | Thử nghiệm bản dựng cho hệ điều hành macOS (Apple Silicon ARM64, Intel x86_64 & Universal DMG) và phản hồi trải nghiệm. |
 | 7 | **So Dep Thanh Nam** | `iOS` | Đề xuất phát triển phiên bản iOS và lưu ý ưu tiên khả năng tương thích với các máy iOS đời thấp. |
 | 8 | **Xanh Chín** | `iOS` | Bày tỏ nhu cầu trải nghiệm client Zalo gọn nhẹ trên hệ sinh thái Apple iOS. |
-| 9 | **Huy Nguyen** | `iOS` | Đề xuất mở rộng ctdozlite sang nền tảng iOS và thảo luận về tính bảo mật mã nguồn mở trên di động. |
+| 9 | **Huy Nguyen** | `iOS` | Đề xuất mở rộng i-alo sang nền tảng iOS và thảo luận về tính bảo mật mã nguồn mở trên di động. |
 | 10 | **Nguyễn Đức Huy** | `Android` | Đề xuất phát triển phiên bản client mã nguồn mở gọn nhẹ cho các thiết bị Android. |
-| 11 | **Trương Công Huy** | `Phản hồi` | Đánh giá cao chất lượng và tính đột phá của ứng dụng ctdozlite. |
+| 11 | **Trương Công Huy** | `Phản hồi` | Đánh giá cao chất lượng và tính đột phá của ứng dụng i-alo. |
 | 12 | **Dân Bách Phong** | `Phản hồi` | Động viên và tương tác tích cực với dự án ngay từ những giờ đầu phát hành v0.0.1. |
 | 13 | **Vũ Minh Khang** | `Kết nối` | Giới thiệu bạn bè và cộng đồng kỹ thuật tham gia kiểm thử phần mềm. |
 | 14 | **Nam Khánh** | `Thử nghiệm` | Tham gia đánh giá chất lượng trải nghiệm của client Rust so với bản web. |
@@ -377,12 +377,12 @@ Dự án ghi nhận các thành viên có đóng góp mã nguồn tiêu biểu t
 | 17 | **Nhat Nguyen** | `Lỗi crash` | Bản cài Win 11 gặp 5 vấn đề: phải End Task trong Task Manager mới thoát được app; bấm đồng bộ nhưng không thấy tin nhắn; luôn hiển thị online ở mọi user; gọi đi không được; không bật được camera khi video call. Sẵn sàng test tiếp cho tác giả. |
 | 18 | **Nguyễn Vĩnh Huy** | `Kiến trúc` | Trao đổi về cách một tài khoản đăng nhập song song 2 thiết bị: nhiều khả năng client trên máy thứ hai dùng slot của bản Zalo Web. |
 | 19 | **Giao Chung** | `Phản hồi` | Khen chất lượng sản phẩm dù bản thân đã ngừng sử dụng Zalo. |
-| 20 | **Nguyen Hoa** | `Theo dõi` | Theo dõi và chờ đợi các bản cập nhật tiếp theo của ctdozlite. |
+| 20 | **Nguyen Hoa** | `Theo dõi` | Theo dõi và chờ đợi các bản cập nhật tiếp theo của i-alo. |
 | 21 | **Nguyễn Thành Công** | `Android` | Hưởng ứng đề xuất phát triển bản Android và tham gia thảo luận về nhu cầu đa nền tảng. |
 | 22 | **Ngô Hoàng Trọng Tín** | `Tính năng` | Xin khôi phục lại bộ icon con mèo trong giao diện. Bình luận nhận được 20 lượt thả tim, nhiều người dùng quan tâm. |
 | 23 | **Sơn Minh** | `Định hướng` | Đề nghị cân nhắc phát triển lâu dài để tính năng chạy tốt và mượt mà; nếu có thời gian thì thử viết lại toàn bộ backend theo hướng thay thế Zalo, và cam kết sẽ đóng góp nếu làm. |
 | 24 | **Nguyễn Lợi** | `Tính năng` | Đề xuất làm thêm bản Telegram vì bản chạy nền hiện đã ăn tới 1GB RAM. |
-| 25 | **Tiến Bộ** | `Thử nghiệm` | Dự định thử nghiệm trên macOS; nhận xét bản chuẩn thì nặng, bản basic dùng ctdozlite, khi cần tác vụ nặng thì quay lại bản chuẩn. |
+| 25 | **Tiến Bộ** | `Thử nghiệm` | Dự định thử nghiệm trên macOS; nhận xét bản chuẩn thì nặng, bản basic dùng i-alo, khi cần tác vụ nặng thì quay lại bản chuẩn. |
 | 26 | **Giang Tran Vu** | `Kinh nghiệm` | Cho AI reverse-engineer để viết lại bằng Rust kèm Liquid Glass, treo máy liên tục khoảng 7 giờ thì hoàn thành. |
 | 27 | **Hoàng Sanh** | `Động viên` | Dành lời khen và động viên tác giả sau khi dùng thử sản phẩm. |
 | 28 | **Trần Văn Quốc** | `iOS` | Bày tỏ mong đợi bản phát hành dành cho iOS. |
@@ -483,7 +483,7 @@ Dự án ghi nhận các thành viên có đóng góp mã nguồn tiêu biểu t
 
 ## 🙏 Lời cảm ơn & Ghi công (Acknowledgements)
 
-`ctdozlite` xin bày tỏ lòng biết ơn sâu sắc tới **VNG Corporation** và đội ngũ phát triển **Zalo** — những người đã xây dựng nên một nền tảng nhắn tin tuyệt vời, phục vụ hàng chục triệu người dùng Việt Nam.
+`i-alo` xin bày tỏ lòng biết ơn sâu sắc tới **VNG Corporation** và đội ngũ phát triển **Zalo** — những người đã xây dựng nên một nền tảng nhắn tin tuyệt vời, phục vụ hàng chục triệu người dùng Việt Nam.
 
 ### Về mục đích dự án
 

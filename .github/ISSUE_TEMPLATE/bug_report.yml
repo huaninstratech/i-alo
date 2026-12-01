@@ -58,7 +58,7 @@ body:
       description: "OS, app version/tag, interface (GUI/TUI), and redacted logs"
       value: |
         - OS / Version:
-        - ctdozlite version:
+        - i-alo version:
         - Interface: GUI / TUI
         - Logs (redacted):
     validations:
