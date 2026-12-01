@@ -1097,7 +1097,7 @@ pub fn is_newer_semver(remote: &str, current: &str) -> bool {
     crate::updater::is_newer_semver(remote, current)
 }
 
-/// Query GitHub Releases API (`/repos/ctdoteam1110/ctdozlite/releases/latest`) for updates.
+/// Query the GitHub Releases API of `updater::RELEASE_REPO` for updates.
 pub async fn check_github_release_cli() -> Result<UpdateCheckResult, String> {
     worker::fetch_github_latest_release().await
 }
@@ -2432,14 +2432,7 @@ impl ZaloGuiApp {
             update_checking: false,
             update_downloading: false,
             update_progress: None,
-            update_status: if crate::updater::UPSTREAM_RELEASES_ENABLED {
-                String::new()
-            } else {
-                format!(
-                    "⚠️ Không kiểm tra được cập nhật: {}",
-                    crate::updater::UPSTREAM_RELEASES_DISABLED_REASON
-                )
-            },
+            update_status: String::new(),
             update_info: None,
             update_modal_open: false,
             update_banner_dismissed: false,
@@ -2555,9 +2548,7 @@ impl ZaloGuiApp {
             } else {
                 let _ = wtx.send(WorkerCmd::RequestQr);
             }
-            if crate::updater::UPSTREAM_RELEASES_ENABLED {
-                let _ = wtx.send(WorkerCmd::CheckForUpdates { silent: true });
-            }
+            let _ = wtx.send(WorkerCmd::CheckForUpdates { silent: true });
         }
         app
     }

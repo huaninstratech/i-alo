@@ -409,24 +409,16 @@ fn deferred_portable_unwind_restores_original() {
     assert_eq!(fs::read_dir(&sandbox.0).unwrap().count(), 1);
 }
 
-#[tokio::test]
-async fn update_check_is_refused_without_network_when_upstream_releases_disabled() {
-    let started = std::time::Instant::now();
-    let err = zalo_rust::gui::check_github_release_cli()
-        .await
-        .err()
-        .expect("upstream update check must be refused");
-    assert_eq!(err, zalo_rust::updater::UPSTREAM_RELEASES_DISABLED_REASON);
-    assert!(started.elapsed() < Duration::from_secs(1));
+#[test]
+fn update_source_is_the_fork_repository_not_upstream() {
+    assert_eq!(zalo_rust::updater::RELEASE_REPO, "huaninstratech/i-alo");
 }
 
 #[test]
-fn check_update_cli_reports_disabled_upstream_releases() {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ctdozlite"))
-        .arg("--check-update")
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains(zalo_rust::updater::UPSTREAM_RELEASES_DISABLED_REASON));
+fn release_without_published_sha256_is_refused() {
+    use zalo_rust::updater::require_published_sha256;
+    assert!(require_published_sha256(None).is_err());
+    assert!(require_published_sha256(Some("  ")).is_err());
+    let digest = "ab".repeat(32);
+    assert_eq!(require_published_sha256(Some(&digest)), Ok(digest.as_str()));
 }

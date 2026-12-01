@@ -7,16 +7,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-/// Whether this build may discover or install releases from the upstream GitHub repository.
+/// GitHub repository (`owner/name`) whose releases this build checks and installs (ADR 0005).
 ///
-/// Off in this fork (ADR 0005): upstream releases are built by a third party, and installing
-/// one replaces this build with code that lacks its patches. While off, no update request is
-/// sent and no release asset is downloaded.
-pub const UPSTREAM_RELEASES_ENABLED: bool = false;
+/// Upstream `ctdoteam1110/ctdozlite` is never queried: its builds lack this fork's patches,
+/// and installing one would replace them.
+pub const RELEASE_REPO: &str = "huaninstratech/i-alo";
 
-/// Reason shown in the GUI, TUI and `--check-update` while upstream releases are off.
-pub const UPSTREAM_RELEASES_DISABLED_REASON: &str =
-    "bản này đã tắt kiểm tra và tải cập nhật từ GitHub gốc (ctdoteam1110/ctdozlite); muốn cập nhật, hãy build lại từ mã nguồn của bạn";
+/// Returns the SHA-256 digest a release published for an asset, refusing assets without one.
+pub fn require_published_sha256(expected: Option<&str>) -> Result<&str, String> {
+    match expected.map(str::trim) {
+        Some(digest) if !digest.is_empty() => Ok(digest),
+        _ => Err("Bản phát hành không kèm mã SHA-256 nên không được cài".into()),
+    }
+}
 
 /// Resource limits for one release asset.
 #[derive(Clone, Copy)]
