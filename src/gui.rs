@@ -907,8 +907,15 @@ pub enum GuiEvent {
     CloudConfigLoaded {
         cfg: crate::cloud::config::CloudConfig,
         secret_stored: bool,
+        backup_key_present: bool,
         message: Option<Result<String, String>>,
     },
+    /// Backup recovery key to show the user (created now or revealed on request).
+    CloudRecoveryKey(zeroize::Zeroizing<String>),
+    /// Outcome of a backup, restore or recovery-key action.
+    CloudBackupStatus(Result<String, String>),
+    /// Backups of the active account on e2, newest first.
+    CloudBackupList(Vec<crate::cloud::s3::ObjectInfo>),
     /// Terminal result of `WorkerCmd::CloudTestConnection`.
     CloudTestResult(Vec<crate::cloud::ProbeStep>),
     /// Media-mirror counters, plus why mirroring paused when it did.
@@ -1966,6 +1973,8 @@ pub struct ZaloGuiApp {
     cloud_status: Option<String>,
     cloud_mirror_stats: Option<crate::cloud::mirror::MirrorStats>,
     cloud_mirror_message: Option<String>,
+    /// Backup state for the "Sao lưu tin nhắn" section (see `cloud_panel.rs`).
+    cloud_backup: cloud_panel::BackupUiState,
     profile_menu_open: bool,
     /// "Xoá dữ liệu tin nhắn cục bộ" is pending confirmation (#21).
     wipe_confirm_open: bool,
@@ -2410,6 +2419,7 @@ impl ZaloGuiApp {
             cloud_status: None,
             cloud_mirror_stats: None,
             cloud_mirror_message: None,
+            cloud_backup: cloud_panel::BackupUiState::default(),
             profile_menu_open: false,
             wipe_confirm_open: false,
             logout_confirm_open: false,
@@ -5592,10 +5602,12 @@ impl ZaloGuiApp {
                 GuiEvent::CloudConfigLoaded {
                     cfg,
                     secret_stored,
+                    backup_key_present,
                     message,
                 } => {
                     self.cloud_cfg = cfg;
                     self.cloud_secret_stored = secret_stored;
+                    self.cloud_backup.key_present = backup_key_present;
                     match message {
                         Some(Ok(text)) => {
                             self.show_toast(text.clone());
@@ -5611,6 +5623,24 @@ impl ZaloGuiApp {
                 GuiEvent::CloudMirrorStatus { stats, message } => {
                     self.cloud_mirror_stats = Some(stats);
                     self.cloud_mirror_message = message;
+                }
+                GuiEvent::CloudRecoveryKey(text) => {
+                    self.cloud_backup.key_present = true;
+                    self.cloud_backup.recovery_key = Some(text);
+                    self.cloud_backup.recovery_ack = false;
+                }
+                GuiEvent::CloudBackupStatus(result) => {
+                    self.cloud_backup.busy = false;
+                    let line = match result {
+                        Ok(text) => text,
+                        Err(text) => format!("⚠️ {text}"),
+                    };
+                    self.show_toast(line.clone());
+                    self.cloud_backup.status = Some(line);
+                }
+                GuiEvent::CloudBackupList(items) => {
+                    self.cloud_backup.busy = false;
+                    self.cloud_backup.list = Some(items);
                 }
                 GuiEvent::CloudTestResult(steps) => {
                     self.cloud_test_pending = false;

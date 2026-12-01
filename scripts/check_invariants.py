@@ -49,6 +49,7 @@ STRICT_NON_GUI_MODULES = [
     ROOT / "src/api_mcp.rs",
     ROOT / "src/app_lock.rs",
     ROOT / "src/chat.rs",
+    ROOT / "src/cloud/backup.rs",
     ROOT / "src/cloud/config.rs",
     ROOT / "src/cloud/mirror.rs",
     ROOT / "src/cloud/mod.rs",

@@ -1,6 +1,7 @@
 //! IDrive e2 (S3-compatible) storage: SigV4 signing, a minimal client, settings, and the
 //! connection probe (ADR 0008).
 
+pub mod backup;
 pub mod config;
 pub mod mirror;
 pub mod s3;

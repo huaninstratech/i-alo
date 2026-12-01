@@ -103,7 +103,15 @@ AI chỉ đọc văn bản và tên người gửi của những hội thoại b
 - Bảng số liệu cho biết số tệp đã chép, đang chờ, đã mất trên Zalo (link hết hạn trước khi kịp chép) và bị lỗi. Nút **Thử lại mục lỗi** đưa các mục lỗi vào hàng chờ lại.
 - Chỉ máy giữ phiên Zalo mới chép; máy client của chế độ máy đại diện không chép.
 
-Sao lưu tin nhắn (đã mã hoá) lên e2 sẽ có ở bản tiếp theo. Thiết kế: [ADR 0008](adr/0008-idrive-e2-media-and-backup.md).
+**Sao lưu tin nhắn (mã hoá):**
+1. Trong cùng tab, bấm **Tạo khoá sao lưu**. App hiện **khoá khôi phục** (11 nhóm ký tự). Cất khoá này ở nơi an toàn, đánh dấu "Tôi đã cất khoá khôi phục", rồi bấm **Xong**.
+2. Bật **Tự sao lưu định kỳ**, đặt số giờ giữa hai lần sao lưu và số bản muốn giữ. App chỉ sao lưu khi có tin nhắn mới.
+3. Bấm **Sao lưu ngay** để sao lưu tức thì.
+4. Để khôi phục, bấm **Danh sách bản sao lưu**, chọn **Khôi phục (gộp)**. Tin nhắn trong bản sao lưu được gộp vào dữ liệu hiện tại; tin đã có giữ nguyên.
+
+Trên máy mới, nhập khoá khôi phục vào ô **Lưu khoá** trước khi khôi phục. **Hiện khoá khôi phục** sẽ hỏi mã khoá ứng dụng nếu bạn đã bật khoá ứng dụng.
+
+Bản sao lưu được nén rồi mã hoá AES-256-GCM ngay trên máy, không kèm phiên đăng nhập hay cookie. Mất khoá khôi phục thì không ai mở được bản sao lưu, kể cả bạn. Thiết kế: [ADR 0008](adr/0008-idrive-e2-media-and-backup.md).
 
 ---
 

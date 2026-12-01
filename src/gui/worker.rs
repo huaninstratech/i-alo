@@ -599,6 +599,22 @@ pub enum WorkerCmd {
     CloudMirrorStatus,
     /// Queue `failed` mirror files again; answers [`GuiEvent::CloudMirrorStatus`].
     CloudMirrorRetryFailed,
+    /// Create the backup master key and hand its recovery text to the GUI once; answers
+    /// [`GuiEvent::CloudRecoveryKey`] or [`GuiEvent::CloudBackupStatus`].
+    CloudBackupCreateKey,
+    /// Show the stored recovery key (the GUI already checked the app-lock PIN); answers
+    /// [`GuiEvent::CloudRecoveryKey`] or [`GuiEvent::CloudBackupStatus`].
+    CloudBackupRevealKey,
+    /// Store a recovery key typed on this machine; answers [`GuiEvent::CloudBackupStatus`].
+    CloudBackupImportKey(zeroize::Zeroizing<String>),
+    /// Back up the active account now; answers [`GuiEvent::CloudBackupStatus`].
+    CloudBackupNow,
+    /// List backups of the active account; answers [`GuiEvent::CloudBackupList`].
+    CloudBackupList,
+    /// Merge one backup into the active account; answers [`GuiEvent::CloudBackupStatus`].
+    CloudBackupRestore {
+        key: String,
+    },
     Logout,
     /// Clear active credentials, `app_lock.json`, and all multi-account session snapshots,
     /// then sign out without preserving credentials (`Forgot passcode` flow).
@@ -1496,6 +1512,19 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                             }
                             let _ = gui_tx_rem.send(GuiEvent::ReminderDue(due));
                             ctx_rem.request_repaint();
+                        }
+                    });
+                }
+                {
+                    let gui_tx_backup = gui_tx.clone();
+                    tokio::spawn(async move {
+                        let mut tick = tokio::time::interval(Duration::from_secs(30 * 60));
+                        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                        loop {
+                            tick.tick().await;
+                            if let Some(result) = scheduled_backup(crate::ai_tasks::now_ms()).await {
+                                let _ = gui_tx_backup.send(GuiEvent::CloudBackupStatus(result));
+                            }
                         }
                     });
                 }
@@ -5206,6 +5235,61 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 let _ = gui_tx_clone.send(mirror_status_event(true));
                             });
                         }
+                        WorkerCmd::CloudBackupCreateKey => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let _ = gui_tx_clone.send(recovery_key_event(true));
+                            });
+                        }
+                        WorkerCmd::CloudBackupRevealKey => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let _ = gui_tx_clone.send(recovery_key_event(false));
+                            });
+                        }
+                        WorkerCmd::CloudBackupImportKey(text) => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let result = crate::cloud::backup::decode_recovery_key(&text)
+                                    .and_then(|key| {
+                                        crate::cloud::backup::save_master_key(
+                                            crate::secrets::default_store(),
+                                            &key,
+                                        )
+                                        .map_err(|e| e.to_string())
+                                    })
+                                    .map(|()| "Đã lưu khoá khôi phục vào kho khoá".to_string());
+                                let _ = gui_tx_clone.send(GuiEvent::CloudBackupStatus(result));
+                                let _ = gui_tx_clone.send(cloud_config_event(None));
+                            });
+                        }
+                        WorkerCmd::CloudBackupNow => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                let result = run_backup(crate::ai_tasks::now_ms()).await;
+                                let _ = gui_tx_clone.send(GuiEvent::CloudBackupStatus(result));
+                            });
+                        }
+                        WorkerCmd::CloudBackupList => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                match list_backups_now().await {
+                                    Ok(items) => {
+                                        let _ = gui_tx_clone.send(GuiEvent::CloudBackupList(items));
+                                    }
+                                    Err(e) => {
+                                        let _ = gui_tx_clone.send(GuiEvent::CloudBackupStatus(Err(e)));
+                                    }
+                                }
+                            });
+                        }
+                        WorkerCmd::CloudBackupRestore { key } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                let result = restore_backup_now(key).await;
+                                let _ = gui_tx_clone.send(GuiEvent::CloudBackupStatus(result));
+                            });
+                        }
                         WorkerCmd::CloudTestConnection => {
                             let gui_tx_clone = gui_tx.clone();
                             tokio::spawn(async move {
@@ -5825,18 +5909,179 @@ async fn run_mirror_once(
     *last_message = message;
 }
 
-/// Current cloud settings plus whether an e2 secret is stored.
+/// Current cloud settings plus whether an e2 secret and a backup key are stored.
 fn cloud_config_event(message: Option<Result<String, String>>) -> GuiEvent {
     use crate::cloud::config::{CloudConfig, CONFIG_FILE, E2_SECRET};
     let cfg = CloudConfig::load_from(std::path::Path::new(CONFIG_FILE));
-    let secret_stored = crate::secrets::default_store()
-        .get(E2_SECRET)
+    let store = crate::secrets::default_store();
+    let secret_stored = store.get(E2_SECRET).is_ok_and(|s| s.is_some());
+    let backup_key_present = store
+        .get(crate::cloud::backup::MASTER_KEY)
         .is_ok_and(|s| s.is_some());
     GuiEvent::CloudConfigLoaded {
         cfg,
         secret_stored,
+        backup_key_present,
         message,
     }
+}
+
+/// Create (`create`) or read the backup master key and return its recovery text.
+fn recovery_key_event(create: bool) -> GuiEvent {
+    use crate::cloud::backup::{
+        encode_recovery_key, generate_master_key, load_master_key, save_master_key,
+    };
+    let store = crate::secrets::default_store();
+    let result = (|| -> anyhow::Result<zeroize::Zeroizing<String>> {
+        let existing = load_master_key(store)?;
+        let key = match (existing, create) {
+            (Some(_), true) => anyhow::bail!("Đã có khoá sao lưu; dùng «Hiện khoá khôi phục»"),
+            (Some(k), false) => k,
+            (None, true) => {
+                let k = generate_master_key()?;
+                save_master_key(store, &k)?;
+                k
+            }
+            (None, false) => anyhow::bail!("Chưa có khoá sao lưu"),
+        };
+        Ok(encode_recovery_key(&key))
+    })();
+    match result {
+        Ok(text) => GuiEvent::CloudRecoveryKey(text),
+        Err(e) => GuiEvent::CloudBackupStatus(Err(e.to_string())),
+    }
+}
+
+/// Settings, e2 client and master key for backups, or a Vietnamese reason.
+fn backup_context() -> Result<
+    (
+        crate::cloud::config::CloudConfig,
+        crate::cloud::s3::S3Client,
+        crate::cloud::backup::Key32,
+    ),
+    String,
+> {
+    use crate::cloud::config::{CloudConfig, CONFIG_FILE};
+    let cfg = CloudConfig::load_from(std::path::Path::new(CONFIG_FILE));
+    let store = crate::secrets::default_store();
+    let client = cfg.client(store).map_err(|e| e.to_string())?;
+    let key = crate::cloud::backup::load_master_key(store)
+        .map_err(|e| e.to_string())?
+        .ok_or("Chưa có khoá sao lưu (Cài đặt → Lưu trữ đám mây)")?;
+    Ok((cfg, client, key))
+}
+
+/// Snapshot, encrypt and upload the active account's messages; rotate old backups.
+async fn run_backup(now_ms: i64) -> Result<String, String> {
+    let uin = crate::account_manager::active_uin();
+    if uin.is_empty() {
+        return Err("Chưa đăng nhập".into());
+    }
+    let db = crate::store::db_path_for_account(&uin);
+    let (db_c, uin_c) = (db.clone(), uin.clone());
+    let built = tokio::task::spawn_blocking(move || {
+        let (cfg, client, key) = backup_context()?;
+        let sealed = crate::cloud::backup::build_backup(&db_c, &uin_c, &key, now_ms)
+            .map_err(|e| format!("Không tạo được bản sao lưu: {e}"))?;
+        Ok::<_, String>((cfg, client, sealed))
+    })
+    .await
+    .map_err(|_| "Tác vụ sao lưu bị dừng".to_string())??;
+    let (cfg, client, sealed) = built;
+    let size_mb = sealed.len() as f64 / (1024.0 * 1024.0);
+    let key =
+        crate::cloud::backup::upload_and_rotate(&client, &uin, sealed, cfg.backup.keep, now_ms)
+            .await
+            .map_err(|e| format!("Không tải được bản sao lưu lên e2: {e}"))?;
+    let recorded = tokio::task::spawn_blocking(move || {
+        let store = crate::store::MessageStore::open(&db)?;
+        let conn = store.connection();
+        let marker = crate::cloud::backup::change_marker(conn)?;
+        crate::cloud::backup::state_set(conn, "last_backup_at_ms", &now_ms.to_string())?;
+        crate::cloud::backup::state_set(conn, "last_backup_marker", &marker)
+    })
+    .await;
+    if let Ok(Err(e)) = recorded {
+        crate::logger::log_error("cloud.backup.record", &e.to_string());
+    }
+    let name = key.rsplit('/').next().unwrap_or_default().to_string();
+    Ok(format!("Đã sao lưu {size_mb:.1} MB lên e2 ({name})"))
+}
+
+/// Run a backup when the settings enable it, the interval passed and messages changed.
+async fn scheduled_backup(now_ms: i64) -> Option<Result<String, String>> {
+    use crate::cloud::config::{CloudConfig, CONFIG_FILE};
+    let uin = crate::account_manager::active_uin();
+    if uin.is_empty() {
+        return None;
+    }
+    let db = crate::store::db_path_for_account(&uin);
+    let due = tokio::task::spawn_blocking(move || {
+        let cfg = CloudConfig::load_from(std::path::Path::new(CONFIG_FILE));
+        if !(cfg.is_configured() && cfg.backup.enabled) {
+            return Ok::<bool, anyhow::Error>(false);
+        }
+        let store = crate::store::MessageStore::open(&db)?;
+        let conn = store.connection();
+        let last = crate::cloud::backup::state_get(conn, "last_backup_at_ms")?
+            .and_then(|v| v.parse::<i64>().ok());
+        let last_marker = crate::cloud::backup::state_get(conn, "last_backup_marker")?;
+        let marker = crate::cloud::backup::change_marker(conn)?;
+        Ok(crate::cloud::backup::backup_due(
+            last,
+            last_marker.as_deref(),
+            &marker,
+            cfg.backup.interval_hours,
+            now_ms,
+        ))
+    })
+    .await
+    .ok()?
+    .ok()?;
+    if due {
+        Some(run_backup(now_ms).await)
+    } else {
+        None
+    }
+}
+
+/// Backups of the active account on e2.
+async fn list_backups_now() -> Result<Vec<crate::cloud::s3::ObjectInfo>, String> {
+    let uin = crate::account_manager::active_uin();
+    let client = tokio::task::spawn_blocking(|| backup_context().map(|(_, c, _)| c))
+        .await
+        .map_err(|_| "Tác vụ bị dừng".to_string())??;
+    crate::cloud::backup::list_backups(&client, &uin)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Download one backup, decrypt, verify and merge it into the active account.
+async fn restore_backup_now(object_key: String) -> Result<String, String> {
+    let uin = crate::account_manager::active_uin();
+    if uin.is_empty() {
+        return Err("Chưa đăng nhập".into());
+    }
+    if !object_key.starts_with(&crate::cloud::backup::backup_prefix(&uin)) {
+        return Err("Bản sao lưu không thuộc tài khoản đang mở".into());
+    }
+    let (_, client, key) = tokio::task::spawn_blocking(backup_context)
+        .await
+        .map_err(|_| "Tác vụ bị dừng".to_string())??;
+    let blob = client
+        .get_object(&object_key)
+        .await
+        .map_err(|e| format!("Không tải được bản sao lưu: {e}"))?;
+    let db = crate::store::db_path_for_account(&uin);
+    let report = tokio::task::spawn_blocking(move || {
+        crate::cloud::backup::restore_into(&blob, &key, &db).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "Tác vụ khôi phục bị dừng".to_string())??;
+    Ok(format!(
+        "Đã khôi phục {} hội thoại, {} tin nhắn từ bản sao lưu (gộp với dữ liệu hiện có)",
+        report.threads_imported, report.messages_imported
+    ))
 }
 
 /// Validate and store cloud settings; the secret goes to the OS credential store only.
