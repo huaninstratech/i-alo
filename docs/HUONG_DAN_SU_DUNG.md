@@ -71,6 +71,13 @@ Vì vậy mở app từ menu ứng dụng hay từ terminal ở bất kỳ thư 
 - Trong cuộc trò chuyện cá nhân, bấm biểu tượng điện thoại hoặc máy quay ở góc phải thanh tiêu đề hội thoại để bắt đầu cuộc gọi.
 - Thiết bị thu âm (Mic) và máy ảnh (Camera) có thể chọn trực tiếp trong cửa sổ cuộc gọi hoặc tại mục **Cài đặt -> Cài đặt chung**.
 
+### 2.5. Trợ lý AI (DeepSeek qua gói OpenCode Go)
+1. Vào **Cài đặt → Tiện ích → Trợ lý AI (LLM)**, bấm **Dùng DeepSeek qua gói OpenCode Go**. App điền sẵn Base URL `https://opencode.ai/inference/go/openai/v1` và model `deepseek-v4.1-flash`.
+2. Lấy API key ở [OpenCode Console](https://opencode.ai/console) (tài khoản có gói Go), dán vào ô **API key** rồi bấm **Lưu key**. Key được lưu trong kho khoá của hệ điều hành (Windows Credential Manager), không nằm trong `app_settings.json`.
+3. Bấm **Kiểm tra kết nối**. App gửi một yêu cầu rất nhỏ rồi báo host, model và độ trễ.
+
+Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên sẽ tự chuyển key đó sang kho khoá. Nên đổi key sau khi chuyển, vì các bản sao cũ của tệp cấu hình vẫn còn key dạng chữ thường. Biến môi trường `CTDOZ_API_KEY` vẫn được ưu tiên hơn key trong kho khoá. Thiết kế: [ADR 0006](adr/0006-os-credential-storage.md).
+
 ---
 
 ## 3. Giao diện dòng lệnh (TUI)

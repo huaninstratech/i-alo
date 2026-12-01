@@ -53,6 +53,8 @@ pub mod agent;
 pub mod api_mcp;
 pub mod auth;
 pub mod llm;
+/// OS credential storage (Windows Credential Manager, macOS Keychain, Secret Service).
+pub mod secrets;
 /// Fire-and-forget OS desktop banners + notification sound for chat events.
 /// Shared backend for chat/message/reaction banners
 /// (DailyNotifier is intentionally NOT used: its payload is hardcoded generic).

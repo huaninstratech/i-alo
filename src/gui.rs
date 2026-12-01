@@ -879,6 +879,14 @@ pub enum GuiEvent {
         result: Result<UpdateCheckResult, String>,
         silent: bool,
     },
+    /// Terminal result of `WorkerCmd::TestLlm`, as a Vietnamese status line.
+    LlmTestResult(Result<String, String>),
+    /// Masked LLM key status after `SetLlmApiKey` / `QueryLlmKeyStatus`; `clear_plaintext`
+    /// is set once the key has moved out of `app_settings.json`.
+    LlmKeyStatus {
+        status: Result<String, String>,
+        clear_plaintext: bool,
+    },
     UpdateDownloadStatus {
         downloading: bool,
         message: String,
@@ -1889,6 +1897,10 @@ pub struct ZaloGuiApp {
     /// LLM connection test result (transient, not persisted).
     llm_test_result: Option<String>,
     llm_test_pending: bool,
+    /// New API key typed in Settings; sent to the credential store, never saved to JSON.
+    llm_key_draft: String,
+    /// Masked "where the key comes from" line reported by the worker.
+    llm_key_status: Option<String>,
     profile_menu_open: bool,
     /// "Xoá dữ liệu tin nhắn cục bộ" is pending confirmation (#21).
     wipe_confirm_open: bool,
@@ -2316,6 +2328,8 @@ impl ZaloGuiApp {
             thread_list_cache: None,
             llm_test_result: None,
             llm_test_pending: false,
+            llm_key_draft: String::new(),
+            llm_key_status: None,
             profile_menu_open: false,
             wipe_confirm_open: false,
             logout_confirm_open: false,
@@ -2549,6 +2563,17 @@ impl ZaloGuiApp {
                 let _ = wtx.send(WorkerCmd::RequestQr);
             }
             let _ = wtx.send(WorkerCmd::CheckForUpdates { silent: true });
+            let plaintext_key = zeroize::Zeroizing::new(app.settings.llm_api_key.clone());
+            if plaintext_key.trim().is_empty() {
+                let _ = wtx.send(WorkerCmd::QueryLlmKeyStatus {
+                    settings_key: plaintext_key,
+                });
+            } else {
+                let _ = wtx.send(WorkerCmd::SetLlmApiKey {
+                    key: plaintext_key,
+                    from_settings: true,
+                });
+            }
         }
         app
     }
@@ -5412,6 +5437,27 @@ impl ZaloGuiApp {
                     }
                     self.status_msg = msg.clone();
                     self.show_toast(msg);
+                }
+                GuiEvent::LlmTestResult(result) => {
+                    self.llm_test_pending = false;
+                    self.llm_test_result = Some(match result {
+                        Ok(line) => line,
+                        Err(e) => format!("❌ {e}"),
+                    });
+                }
+                GuiEvent::LlmKeyStatus {
+                    status,
+                    clear_plaintext,
+                } => {
+                    if clear_plaintext && !self.settings.llm_api_key.is_empty() {
+                        self.settings.llm_api_key.clear();
+                        self.settings.save();
+                        self.show_toast("Đã chuyển API key AI sang kho khoá hệ điều hành");
+                    }
+                    self.llm_key_status = Some(match status {
+                        Ok(line) => line,
+                        Err(e) => format!("⚠️ {e}"),
+                    });
                 }
                 GuiEvent::UpdateCheckFinished { result, silent } => {
                     self.update_checking = false;

@@ -112,53 +112,335 @@ pub fn resolve_endpoint(overrides: (&str, &str, &str)) -> LlmEndpoint {
     }
 }
 
+/// Resolve an endpoint only from explicit settings or `CTDOZ_BASE_URL` / `CTDOZ_MODEL`.
+///
+/// Unlike [`resolve_endpoint`] it never falls back to opencode.json or a local Ollama, so
+/// the host a user consented to is the host that receives their messages. Returns `None`
+/// when the base URL or model is missing or the URL is not `http(s)`.
+pub fn resolve_endpoint_strict(base_url: &str, api_key: &str, model: &str) -> Option<LlmEndpoint> {
+    let env_url = std::env::var("CTDOZ_BASE_URL").unwrap_or_default();
+    let env_model = std::env::var("CTDOZ_MODEL").unwrap_or_default();
+    let (url, url_from_env) = if env_url.trim().is_empty() {
+        (base_url.trim(), false)
+    } else {
+        (env_url.trim(), true)
+    };
+    let model = if env_model.trim().is_empty() {
+        model.trim()
+    } else {
+        env_model.trim()
+    };
+    let parsed = reqwest::Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || model.is_empty()
+    {
+        return None;
+    }
+    Some(LlmEndpoint {
+        base_url: url.trim_end_matches('/').to_string(),
+        api_key: api_key.trim().to_string(),
+        model: model.to_string(),
+        source: if url_from_env { "env" } else { "settings" }.into(),
+    })
+}
+
+/// Host part of the endpoint URL (`api.deepseek.com`), or empty when unparsable.
+pub fn endpoint_host(ep: &LlmEndpoint) -> String {
+    reqwest::Url::parse(&ep.base_url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// One message of a chat request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChatMsg {
+    pub role: &'static str,
+    pub content: String,
+}
+
+impl ChatMsg {
+    pub fn system(content: impl Into<String>) -> Self {
+        Self {
+            role: "system",
+            content: content.into(),
+        }
+    }
+
+    pub fn user(content: impl Into<String>) -> Self {
+        Self {
+            role: "user",
+            content: content.into(),
+        }
+    }
+
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Self {
+            role: "assistant",
+            content: content.into(),
+        }
+    }
+}
+
+/// Per-call options for [`chat`].
+#[derive(Debug, Clone)]
+pub struct ChatOpts {
+    /// Ask for `response_format: json_object` (providers that lack it answer HTTP 400).
+    pub json_mode: bool,
+    pub max_tokens: Option<u32>,
+    pub temperature: Option<f32>,
+    pub timeout: std::time::Duration,
+    /// Stable `x-opencode-session` value; OpenCode Go asks clients to send one per session.
+    pub session_id: Option<String>,
+}
+
+impl Default for ChatOpts {
+    fn default() -> Self {
+        Self {
+            json_mode: false,
+            max_tokens: None,
+            temperature: None,
+            timeout: std::time::Duration::from_secs(120),
+            session_id: None,
+        }
+    }
+}
+
+/// Completion text plus what the provider reported about the call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatReply {
+    pub content: String,
+    /// Model the provider says answered; empty when not reported.
+    pub model: String,
+    pub prompt_tokens: Option<u64>,
+    pub completion_tokens: Option<u64>,
+}
+
+/// Why an LLM call failed; decides between retrying, backing off and pausing.
+///
+/// Messages are Vietnamese and never include the response body, which may echo the prompt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LlmError {
+    NotConfigured,
+    Network { timeout: bool },
+    RateLimit { retry_after_secs: Option<u64> },
+    Auth(u16),
+    BadRequest(u16),
+    Server(u16),
+    InvalidResponse(&'static str),
+}
+
+impl LlmError {
+    /// Transient failures worth retrying later: network, rate limit, 5xx.
+    pub fn is_transient(&self) -> bool {
+        matches!(
+            self,
+            Self::Network { .. } | Self::RateLimit { .. } | Self::Server(_)
+        )
+    }
+}
+
+impl std::fmt::Display for LlmError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotConfigured => write!(f, "Chưa cấu hình AI (thiếu Base URL hoặc model)"),
+            Self::Network { timeout: true } => {
+                write!(f, "AI không phản hồi kịp (hết thời gian chờ)")
+            }
+            Self::Network { timeout: false } => write!(f, "Không kết nối được tới máy chủ AI"),
+            Self::RateLimit {
+                retry_after_secs: Some(s),
+            } => {
+                write!(f, "AI báo gọi quá nhanh, thử lại sau {s} giây")
+            }
+            Self::RateLimit {
+                retry_after_secs: None,
+            } => write!(f, "AI báo gọi quá nhanh, thử lại sau"),
+            Self::Auth(code) => write!(f, "API key bị từ chối (HTTP {code})"),
+            Self::BadRequest(code) => write!(
+                f,
+                "Máy chủ AI từ chối yêu cầu (HTTP {code}); kiểm tra model"
+            ),
+            Self::Server(code) => write!(f, "Máy chủ AI lỗi (HTTP {code})"),
+            Self::InvalidResponse(what) => write!(f, "Phản hồi AI không hợp lệ: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for LlmError {}
+
+/// Map a non-success HTTP status (and its `Retry-After` header) to an [`LlmError`].
+pub fn classify_status(status: u16, retry_after: Option<&str>) -> LlmError {
+    match status {
+        401 | 403 => LlmError::Auth(status),
+        429 => LlmError::RateLimit {
+            retry_after_secs: retry_after.and_then(|v| v.trim().parse::<u64>().ok()),
+        },
+        500..=599 => LlmError::Server(status),
+        _ => LlmError::BadRequest(status),
+    }
+}
+
+/// Extract the completion from an OpenAI-compatible `/chat/completions` response body.
+///
+/// # Errors
+/// Returns [`LlmError::InvalidResponse`] when `choices[0].message.content` is missing.
+pub fn parse_chat_reply(body: &serde_json::Value) -> Result<ChatReply, LlmError> {
+    let content = body
+        .get("choices")
+        .and_then(|c| c.get(0))
+        .and_then(|c| c.get("message"))
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_str())
+        .ok_or(LlmError::InvalidResponse(
+            "thiếu choices[0].message.content",
+        ))?;
+    let usage = body.get("usage");
+    let tokens = |k: &str| usage.and_then(|u| u.get(k)).and_then(|v| v.as_u64());
+    Ok(ChatReply {
+        content: content.to_string(),
+        model: body
+            .get("model")
+            .and_then(|m| m.as_str())
+            .unwrap_or_default()
+            .to_string(),
+        prompt_tokens: tokens("prompt_tokens"),
+        completion_tokens: tokens("completion_tokens"),
+    })
+}
+
+fn http_client() -> Result<&'static reqwest::Client, LlmError> {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c);
+    }
+    let built = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .user_agent(concat!("i-alo/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| LlmError::Network { timeout: false })?;
+    Ok(CLIENT.get_or_init(|| built))
+}
+
+/// One OpenAI-compatible `/chat/completions` call with typed errors.
+///
+/// # Errors
+/// Returns [`LlmError`] for a stub endpoint, transport failures, non-2xx statuses and
+/// responses without `choices[0].message.content`.
+pub async fn chat(
+    ep: &LlmEndpoint,
+    msgs: &[ChatMsg],
+    opts: ChatOpts,
+) -> Result<ChatReply, LlmError> {
+    if ep.is_stub() {
+        return Err(LlmError::NotConfigured);
+    }
+    let mut body = serde_json::json!({
+        "model": ep.model,
+        "stream": false,
+        "messages": msgs,
+    });
+    if let Some(n) = opts.max_tokens {
+        body["max_tokens"] = n.into();
+    }
+    if let Some(t) = opts.temperature {
+        body["temperature"] = serde_json::json!(t);
+    }
+    if opts.json_mode {
+        body["response_format"] = serde_json::json!({"type": "json_object"});
+    }
+    let mut req = http_client()?
+        .post(format!("{}/chat/completions", ep.base_url))
+        .timeout(opts.timeout)
+        .json(&body);
+    if !ep.api_key.is_empty() {
+        req = req.bearer_auth(&ep.api_key);
+    }
+    if let Some(session) = opts.session_id.as_deref() {
+        req = req.header("x-opencode-session", session);
+    }
+    let resp = req.send().await.map_err(|e| LlmError::Network {
+        timeout: e.is_timeout(),
+    })?;
+    let status = resp.status();
+    if !status.is_success() {
+        let retry_after = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        return Err(classify_status(status.as_u16(), retry_after.as_deref()));
+    }
+    let v: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|_| LlmError::InvalidResponse("không phải JSON"))?;
+    parse_chat_reply(&v)
+}
+
+/// Result of [`test_connection`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LlmTestReport {
+    pub host: String,
+    pub model: String,
+    pub latency_ms: u128,
+}
+
+/// Send one tiny completion to check the endpoint, key and model together.
+///
+/// # Errors
+/// Returns the [`LlmError`] of the probe call.
+pub async fn test_connection(ep: &LlmEndpoint) -> Result<LlmTestReport, LlmError> {
+    let started = std::time::Instant::now();
+    let opts = ChatOpts {
+        max_tokens: Some(5),
+        temperature: Some(0.0),
+        timeout: std::time::Duration::from_secs(30),
+        session_id: Some("i-alo-connection-test".into()),
+        ..ChatOpts::default()
+    };
+    let reply = chat(ep, &[ChatMsg::user("Trả lời đúng một từ: OK")], opts).await?;
+    Ok(LlmTestReport {
+        host: endpoint_host(ep),
+        model: if reply.model.is_empty() {
+            ep.model.clone()
+        } else {
+            reply.model
+        },
+        latency_ms: started.elapsed().as_millis(),
+    })
+}
+
 /// One OpenAI-compatible `/chat/completions` call (async core).
+///
+/// # Errors
+/// Returns the [`LlmError`] of [`chat`] as an `anyhow::Error`.
 pub async fn chat_completions(
     ep: &LlmEndpoint,
     system: &str,
     user: &str,
 ) -> anyhow::Result<String> {
-    if ep.is_stub() {
-        anyhow::bail!("chưa cấu hình LLM");
-    }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()?;
-    let mut req = client
-        .post(format!("{}/chat/completions", ep.base_url))
-        .json(&serde_json::json!({
-            "model": ep.model,
-            "stream": false,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-        }));
-    if !ep.api_key.is_empty() {
-        req = req.bearer_auth(&ep.api_key);
-    }
-    let resp = req.send().await?;
-    if !resp.status().is_success() {
-        let code = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        let short: String = body.chars().take(200).collect();
-        anyhow::bail!("LLM HTTP {code}: {short}");
-    }
-    let v: serde_json::Value = resp.json().await?;
-    v.get("choices")
-        .and_then(|c| c.get(0))
-        .and_then(|c| c.get("message"))
-        .and_then(|m| m.get("content"))
-        .and_then(|c| c.as_str())
-        .map(|s| s.to_string())
-        .ok_or_else(|| anyhow::anyhow!("LLM: missing choices[0].message.content"))
+    let reply = chat(
+        ep,
+        &[ChatMsg::system(system), ChatMsg::user(user)],
+        ChatOpts::default(),
+    )
+    .await?;
+    Ok(reply.content)
 }
 
 /// Blocking wrapper for the sync `LlmProvider` trait. Must be called
 /// outside an async runtime (GUI/TUI worker threads).
-pub fn chat_completions_blocking(ep: &LlmEndpoint, system: &str, user: &str) -> anyhow::Result<String> {
+pub fn chat_completions_blocking(
+    ep: &LlmEndpoint,
+    system: &str,
+    user: &str,
+) -> anyhow::Result<String> {
     if tokio::runtime::Handle::try_current().is_ok() {
-        anyhow::bail!("chat_completions_blocking gọi trong async runtime — dùng chat_completions().await");
+        anyhow::bail!(
+            "chat_completions_blocking gọi trong async runtime — dùng chat_completions().await"
+        );
     }
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -233,6 +515,13 @@ pub async fn fetch_models(base_url: &str, api_key: &str) -> Vec<String> {
     Vec::new()
 }
 
+/// OpenCode Go subscription, OpenAI-compatible chat endpoint (from `GET /inference/go/v1/models`,
+/// 2026-12-01). DeepSeek models there are zero-retention and never trained on.
+pub const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/inference/go/openai/v1";
+
+/// Default model for the OpenCode Go preset.
+pub const OPENCODE_GO_DEFAULT_MODEL: &str = "deepseek-v4.1-flash";
+
 /// Known OpenAI-compatible vendors (baseURL + env key + starter models).
 /// omp users paste these into opencode.json; zlite reads them from there.
 /// Registry here is only a shortcut for `/model add` and GUI hints.
@@ -252,9 +541,9 @@ pub const VENDOR_REGISTRY: &[VendorDef] = &[
     },
     VendorDef {
         name: "opencode-go",
-        base_url: "http://127.0.0.1:8045/v1",
-        env_key: "OPENCODE_GO_API_KEY",
-        models: &["claude-opus-4-6", "claude-sonnet-4-6"],
+        base_url: OPENCODE_GO_BASE_URL,
+        env_key: "OPENCODE_API_KEY",
+        models: &["deepseek-v4.1-flash", "deepseek-v4-pro"],
     },
     VendorDef {
         name: "deepseek",
@@ -314,13 +603,19 @@ pub const VENDOR_REGISTRY: &[VendorDef] = &[
         name: "together",
         base_url: "https://api.together.xyz/v1",
         env_key: "TOGETHER_API_KEY",
-        models: &["meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8", "Qwen/Qwen3-235B-A22B-fp8"],
+        models: &[
+            "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
+            "Qwen/Qwen3-235B-A22B-fp8",
+        ],
     },
     VendorDef {
         name: "fireworks",
         base_url: "https://api.fireworks.ai/inference/v1",
         env_key: "FIREWORKS_API_KEY",
-        models: &["accounts/fireworks/models/kimi-k2-instruct", "accounts/fireworks/models/glm-4-6"],
+        models: &[
+            "accounts/fireworks/models/kimi-k2-instruct",
+            "accounts/fireworks/models/glm-4-6",
+        ],
     },
     VendorDef {
         name: "deepinfra",
@@ -417,8 +712,7 @@ pub fn list_models() -> Vec<(String, String, String)> {
     if let Some(path) = opencode_config_path() {
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(cfg) = serde_json::from_str::<OpencodeConfig>(&text) {
-                let mut provs: Vec<(&String, &OpencodeProvider)> =
-                    cfg.provider.iter().collect();
+                let mut provs: Vec<(&String, &OpencodeProvider)> = cfg.provider.iter().collect();
                 provs.sort_by_key(|(n, _)| n.as_str());
                 for (prov, p) in provs {
                     let url = p.options.base_url.trim().trim_end_matches('/').to_string();
@@ -467,7 +761,10 @@ pub fn opencode_model_info() -> Option<(String, String)> {
     if url.is_empty() {
         return None;
     }
-    Some((format!("{prov}/{id}"), url.trim_end_matches('/').to_string()))
+    Some((
+        format!("{prov}/{id}"),
+        url.trim_end_matches('/').to_string(),
+    ))
 }
 
 /// Provider glue: builds prompts from [`crate::group_llm::GroupContext`]
@@ -497,6 +794,26 @@ impl UnifiedProvider {
         Self { ep }
     }
 
+    /// Resolve from `app_settings.json` in the data folder (GUI-saved Base URL and model).
+    pub fn from_app_settings() -> Self {
+        let settings = std::fs::read_to_string("app_settings.json")
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .unwrap_or_default();
+        let field = |k: &str| {
+            settings
+                .get(k)
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
+        Self::from_settings(
+            &field("llm_base_url"),
+            &field("llm_api_key"),
+            &field("llm_model"),
+        )
+    }
+
     /// Direct constructor (session override, key already resolved).
     pub fn from_parts(base_url: &str, api_key: &str, model: &str, source: &str) -> Self {
         Self {
@@ -504,8 +821,14 @@ impl UnifiedProvider {
         }
     }
 
-    pub fn sys_and_user(&self, ctx: &crate::group_llm::GroupContext, q: Option<&str>) -> (String, String) {
-        let system = "Bạn là trợ lý tóm tắt và hỏi đáp hội thoại Zalo. Trả lời ngắn gọn, tiếng Việt.".to_string();
+    pub fn sys_and_user(
+        &self,
+        ctx: &crate::group_llm::GroupContext,
+        q: Option<&str>,
+    ) -> (String, String) {
+        let system =
+            "Bạn là trợ lý tóm tắt và hỏi đáp hội thoại Zalo. Trả lời ngắn gọn, tiếng Việt."
+                .to_string();
         let mut u = format!(
             "Hội thoại: {}\nGhi chú: {}\nThống kê: {}\n",
             ctx.thread_name, ctx.note, ctx.stats_summary

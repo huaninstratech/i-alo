@@ -61,7 +61,7 @@ pub fn parse_decision(raw: &str) -> AgentDecision {
 /// Ask the configured LLM (settings/env/opencode.json → OpenAI-compatible).
 /// Returns empty string when unreachable — caller falls back to rules.
 pub async fn llm_ask(system: &str, prompt: &str) -> String {
-    let prov = crate::llm::UnifiedProvider::from_settings("", "", "");
+    let prov = crate::llm::UnifiedProvider::from_app_settings();
     match crate::llm::chat_completions(&prov.ep, system, prompt).await {
         Ok(s) => s,
         Err(e) => {
