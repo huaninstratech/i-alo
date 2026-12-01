@@ -90,8 +90,10 @@ Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên s
      - Kéo thẻ sang cột khác để đổi trạng thái, hoặc dùng nút trên thẻ (Bắt đầu, Xong, Về Cần làm, Mở lại).
      - Nút **Khác** để đặt hạn, bỏ hạn, bỏ qua việc. **Đến tin gốc** mở đúng tin nhắn.
      - Lọc theo hạn: Mọi hạn, Quá hạn, Hôm nay. Thẻ quá hạn có viền đỏ.
+     - Cột **Bỏ qua** thu gọn sẵn. Bấm **Mở** để xem lại việc đã bỏ qua, **Mở lại** để đưa việc về Cần làm.
    - **Gom việc theo khách hàng:** một khách có nhiều nhóm Zalo thì gắn cùng một tag cho các nhóm đó.
      - Cách gắn: chuột phải hội thoại → **Gắn tag khách hàng…**, hoặc **Thao tác → Gắn tag khách hàng…** trong tab Công việc.
+     - Trong hộp gắn tag: `Enter` để lưu, `Esc` để huỷ, hoặc bấm một tag đã có để chọn lại.
      - Việc đã có và việc mới của các nhóm cùng tag tự gom về một dòng. Đổi hoặc bỏ tag thì việc đi theo.
 4. **Tóm tắt bằng AI:** bấm **✨ Tóm tắt bằng AI** trong ngăn thông tin nhóm, hoặc chuột phải hội thoại → **Tóm tắt bằng AI**, hoặc nút **Tóm tắt** ở mục Công việc.
    - AI đọc tối đa 80 tin gần nhất (≤12.000 ký tự) và tóm theo các mục: Chủ đề chính, Đã thống nhất, Việc cần làm, Câu hỏi còn mở.
