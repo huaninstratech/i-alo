@@ -5,6 +5,13 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Added (Tính năng mới)
+- **Tóm tắt hội thoại bằng AI thật:**
+  - Nút **✨ Tóm tắt bằng AI** trong ngăn nhóm thay cho nút "sắp có". Cũng có ở menu chuột phải hội thoại và mục **Công việc**.
+  - AI đọc tối đa 80 tin gần nhất và tóm theo chủ đề, điều đã thống nhất, việc cần làm, câu hỏi còn mở.
+  - Cửa sổ kết quả có Sao chép, Tóm tắt lại, và Lưu vào ghi chú nhóm.
+  - Chỉ chạy với hội thoại đã bật AI; chưa bật thì app hỏi đồng ý trước. Xem [ADR 0007](docs/adr/0007-ai-tasks-from-conversations.md).
+
 ## [0.1.6] - 2026-12-01
 
 ### Added (Tính năng mới)

@@ -50,7 +50,13 @@ Người dùng muốn AI tự đọc các đoạn chat, phân loại hội tho�
    - Bộ lọc: Đang mở, Quá hạn, Hôm nay, Đã xong, Đã bỏ qua.
    - Thao tác: Xong, Bỏ qua, Mở lại, Sửa hạn, Đến tin gốc.
    - Đến hạn thì hiện thông báo; nội dung được che khi app đang khoá.
-   - Có danh sách các hội thoại AI đang đọc, với nút "Chạy ngay" và "Tắt".
+   - Có danh sách các hội thoại AI đang đọc, với nút "Chạy ngay", "Tóm tắt" và "Tắt".
+9. **Tóm tắt hội thoại** (thay nút "Tóm tắt nhóm (sắp có)" dùng `StubProvider`):
+   - Dùng chung sự đồng ý ở mục 1: `summarize_thread` kiểm tra `is_enabled` và `consent_host` trước khi gửi bất kỳ request nào. Hội thoại chưa bật thì GUI mở hộp thoại đồng ý, rồi worker tóm tắt sau khi đã lưu sự đồng ý.
+   - Gửi tối đa 80 tin gần nhất, giữ các tin mới nhất trong 12.000 ký tự, cùng quy tắc "TÔI" và JSON như mục 2. Không gửi việc đang mở.
+   - Kết quả là văn bản thuần (bỏ `<think>` và khung code, tối đa 4.000 ký tự). App chỉ hiển thị, không tạo việc, không gửi tin.
+   - Mỗi lần tóm tắt ghi một dòng `ai_runs` với `outcome = summary` và tính vào giới hạn lượt gọi mỗi giờ.
+   - "Lưu vào ghi chú nhóm" chỉ ghi khi người dùng bấm, thêm xuống cuối ghi chú hiện có.
 
 ## Hệ quả
 
