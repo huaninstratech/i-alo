@@ -177,10 +177,11 @@ impl ThemePalette {
         visuals.widgets.hovered.fg_stroke = Stroke::new(1.2_f32, self.text_primary);
         visuals.widgets.hovered.rounding = r;
 
-        visuals.widgets.active.bg_fill = self.primary;
-        visuals.widgets.active.weak_bg_fill = self.primary;
+        let (active_fill, active_fg) = self.active_widget_colors();
+        visuals.widgets.active.bg_fill = active_fill;
+        visuals.widgets.active.weak_bg_fill = active_fill;
         visuals.widgets.active.bg_stroke = Stroke::new(1.5_f32, self.primary);
-        visuals.widgets.active.fg_stroke = Stroke::new(1.5_f32, self.primary_fg);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.5_f32, active_fg);
         visuals.widgets.active.rounding = r;
 
         style.spacing.item_spacing = Vec2::new(8.0, 6.0);
@@ -457,6 +458,21 @@ pub(super) fn styled_input_frame(pal: &ThemePalette, focused: bool) -> egui::Fra
         ))
         .rounding(Rounding::same(8.0))
         .inner_margin(Margin::symmetric(10.0, 6.0))
+}
+
+impl ThemePalette {
+    /// Fill and text colour of a pressed widget.
+    ///
+    /// egui takes the colour of `RichText::strong()` from the pressed-widget text colour. On
+    /// the light theme that was white, so every strong label without its own colour vanished
+    /// on light surfaces. The light theme therefore presses to a pale fill with dark text.
+    pub(super) fn active_widget_colors(&self) -> (Color32, Color32) {
+        if self.is_dark {
+            (self.primary, self.primary_fg)
+        } else {
+            (self.bg_selected, self.text_primary)
+        }
+    }
 }
 
 /// Font family identifier for SemiBold headings/labels (backed by `BeVietnamPro-SemiBold.ttf`).

@@ -892,22 +892,7 @@ pub fn commit_run(conn: &Connection, c: &RunCommit<'_>) -> Result<CommitResult> 
         if !existing.insert(key.clone()) {
             continue;
         }
-        let mut is_mention = false;
-        for msg_id in &t.source_msg_ids {
-            let text: Option<String> = tx
-                .query_row(
-                    "SELECT text FROM messages
-                     WHERE msg_id = ?1 AND thread_id = ?2 AND is_outgoing = 0",
-                    params![msg_id, c.thread_id],
-                    |r| r.get::<_, Option<String>>(0),
-                )
-                .optional()?
-                .flatten();
-            if text.is_some_and(|text| text_mentions(&text, c.self_name)) {
-                is_mention = true;
-                break;
-            }
-        }
+        let is_mention = sources_mention_account(&tx, c.thread_id, &t.source_msg_ids, c.self_name)?;
         tx.execute(
             "INSERT INTO ai_tasks (task_id, thread_id, title, detail, category, priority, status,
                  due_at_ms, confidence, created_by, model, source_msg_ids, requested_by,
@@ -1140,6 +1125,65 @@ pub fn text_mentions(text: &str, self_name: &str) -> bool {
     }
     let needle = format!("@{}", words[..words.len().min(3)].join(" "));
     contains_at_word_end(&lower, &needle)
+}
+
+/// True when one of `source_msg_ids` is an incoming message of `thread_id` that names the
+/// account (`@name` or `@All`).
+fn sources_mention_account(
+    conn: &Connection,
+    thread_id: &str,
+    source_msg_ids: &[String],
+    self_name: &str,
+) -> Result<bool> {
+    for msg_id in source_msg_ids {
+        let text: Option<String> = conn
+            .query_row(
+                "SELECT text FROM messages
+                 WHERE msg_id = ?1 AND thread_id = ?2 AND is_outgoing = 0",
+                params![msg_id, thread_id],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten();
+        if text.is_some_and(|text| text_mentions(&text, self_name)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Flags open tasks whose source messages name the account.
+///
+/// Tasks created before the mention link existed, or while the account name was not known
+/// yet, would otherwise never show under "@ Nhắc tên tôi". Returns how many were flagged.
+///
+/// # Errors
+/// Returns an error when a query fails.
+pub fn backfill_mentions(conn: &Connection, self_name: &str) -> Result<usize> {
+    let mut stmt = conn.prepare(
+        "SELECT task_id, thread_id, source_msg_ids FROM ai_tasks
+         WHERE is_mention = 0 AND status = 'open' LIMIT 500",
+    )?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut flagged = 0;
+    for (task_id, thread_id, raw_ids) in rows {
+        let ids: Vec<String> = serde_json::from_str(&raw_ids).unwrap_or_default();
+        if sources_mention_account(conn, &thread_id, &ids, self_name)? {
+            flagged += conn.execute(
+                "UPDATE ai_tasks SET is_mention = 1 WHERE task_id = ?1",
+                params![task_id],
+            )?;
+        }
+    }
+    Ok(flagged)
 }
 
 /// One task as the GUI lists it.

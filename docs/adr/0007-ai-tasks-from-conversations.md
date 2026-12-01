@@ -65,6 +65,8 @@ Người dùng muốn AI tự đọc các đoạn chat, phân loại hội tho�
      - Tin trong lô có `@<tên tài khoản>` hoặc `@All` được đánh dấu `"mentions_me": true` trong dữ liệu gửi AI, để AI biết đó là việc của người dùng.
      - Việc tạo từ tin như vậy có `ai_tasks.is_mention = 1`, hiện nhãn "@ Nhắc tôi" và vào mục "@ Nhắc tên tôi".
      - Nhận diện theo chữ trong tin (Zalo ghi mention thành `@Tên`), khớp tối đa 3 từ đầu của tên hiển thị. Lý do: danh sách `mentions` của tin không được lưu trong SQLite.
+     - Việc đang mở chưa có cờ được xét lại mỗi lần nạp danh sách (`backfill_mentions`), để việc tạo trước schema 5 hoặc lúc chưa biết tên tài khoản vẫn vào đúng mục.
+   - **Đến tin gốc:** nếu tin gốc chưa nằm trong bộ nhớ, worker đọc lịch sử của hội thoại từ SQLite (`WorkerCmd::LoadStoredHistory`, không gọi Zalo) rồi giao diện mới nhảy tới tin. Phần gộp này không chạy thông báo hay script, khác với `ThreadsUpdated`.
    - Bước nâng cấp v5 kiểm tra cột trước khi thêm, nên chạy lại được.
 
 ## Hệ quả
