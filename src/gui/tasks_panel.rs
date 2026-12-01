@@ -43,8 +43,10 @@ pub(crate) enum TaskScope {
     All,
     /// Tasks whose source message @mentions the account.
     Mentions,
-    /// One customer tag, or an untagged conversation by its name.
-    Group(String),
+    /// Every conversation that carries this customer tag.
+    Tag(String),
+    /// One untagged conversation, by thread id (names can repeat or change).
+    Thread(String),
 }
 
 impl TaskScope {
@@ -52,8 +54,22 @@ impl TaskScope {
         match self {
             TaskScope::All => true,
             TaskScope::Mentions => t.is_mention,
-            TaskScope::Group(label) => t.group_label() == label,
+            TaskScope::Tag(tag) => &t.tag == tag,
+            TaskScope::Thread(thread_id) => t.tag.is_empty() && &t.thread_id == thread_id,
         }
+    }
+
+    /// Sidebar group a task is counted in.
+    fn of(t: &AiTaskRow) -> Self {
+        if t.tag.is_empty() {
+            TaskScope::Thread(t.thread_id.clone())
+        } else {
+            TaskScope::Tag(t.tag.clone())
+        }
+    }
+
+    fn is_tag(&self) -> bool {
+        matches!(self, TaskScope::Tag(_))
     }
 }
 
@@ -62,27 +78,28 @@ pub(crate) struct AiTagDraft {
     pub(crate) thread_id: String,
     pub(crate) thread_name: String,
     pub(crate) text: String,
+    /// Put the cursor in the text field on the first frame.
+    pub(crate) needs_focus: bool,
 }
 
 /// Open-task counts of one sidebar group (a customer tag or an untagged conversation).
 struct GroupStats {
+    scope: TaskScope,
     label: String,
-    is_tag: bool,
     thread_ids: Vec<String>,
     todo: usize,
     doing: usize,
     overdue: usize,
 }
 
-/// Index of the group named `label`, added when missing.
-fn group_index(groups: &mut Vec<GroupStats>, label: &str, is_tag: bool) -> usize {
-    if let Some(i) = groups.iter().position(|g| g.label == label) {
-        groups[i].is_tag |= is_tag;
+/// Index of the group for `scope`, added with `label` when missing.
+fn group_index(groups: &mut Vec<GroupStats>, scope: TaskScope, label: &str) -> usize {
+    if let Some(i) = groups.iter().position(|g| g.scope == scope) {
         return i;
     }
     groups.push(GroupStats {
+        scope,
         label: label.to_string(),
-        is_tag,
         thread_ids: Vec::new(),
         todo: 0,
         doing: 0,
@@ -558,12 +575,29 @@ impl ZaloGuiApp {
         }
     }
 
+    /// Display name of a conversation: the loaded thread list first, then the name stored with
+    /// its AI state or one of its tasks (conversations that are not loaded), then the id.
     fn thread_name_for(&self, thread_id: &str) -> String {
-        self.threads
+        let loaded = self
+            .threads
             .iter()
             .find(|t| t.id == thread_id)
-            .map(|t| t.name.clone())
-            .unwrap_or_else(|| thread_id.to_string())
+            .map(|t| t.name.as_str());
+        let from_state = self
+            .ai_thread_states
+            .get(thread_id)
+            .map(|s| s.thread_name.as_str());
+        let from_task = self
+            .ai_tasks
+            .iter()
+            .find(|t| t.thread_id == thread_id)
+            .map(|t| t.thread_name.as_str());
+        [loaded, from_state, from_task]
+            .into_iter()
+            .flatten()
+            .find(|name| !name.is_empty())
+            .unwrap_or(thread_id)
+            .to_string()
     }
 
     /// Open the customer-tag dialog for one conversation.
@@ -577,6 +611,7 @@ impl ZaloGuiApp {
             thread_id,
             thread_name,
             text,
+            needs_focus: true,
         });
         send_cmd(WorkerCmd::AiLoadState);
     }
@@ -610,12 +645,22 @@ impl ZaloGuiApp {
                         .color(pal.text_primary),
                 );
                 ui.add_space(6.0);
-                ui.add(
+                let edit = ui.add(
                     egui::TextEdit::singleline(&mut draft.text)
                         .hint_text("Ví dụ: tên khách hàng")
                         .desired_width(f32::INFINITY)
                         .char_limit(crate::ai_tasks::MAX_TAG_CHARS),
                 );
+                if draft.needs_focus {
+                    edit.request_focus();
+                    draft.needs_focus = false;
+                }
+                if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    saved = Some(draft.text.clone());
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    cancelled = true;
+                }
                 if !suggestions.is_empty() {
                     ui.add_space(6.0);
                     ui.label(
@@ -655,11 +700,36 @@ impl ZaloGuiApp {
         if let Some(raw) = saved {
             if let Some(d) = self.ai_tag_draft.take() {
                 let tag = crate::ai_tasks::normalize_tag(&raw);
+                let old_tag = if tag.is_empty() {
+                    self.ai_thread_tags.remove(&d.thread_id)
+                } else {
+                    self.ai_thread_tags.insert(d.thread_id.clone(), tag.clone())
+                };
+                for t in self
+                    .ai_tasks
+                    .iter_mut()
+                    .filter(|t| t.thread_id == d.thread_id)
+                {
+                    t.tag = tag.clone();
+                }
+                let is_viewed_group_moved = match &self.ai_tasks_scope {
+                    TaskScope::Thread(id) => id == &d.thread_id,
+                    TaskScope::Tag(viewed) => {
+                        old_tag.as_ref() == Some(viewed)
+                            && !self.ai_thread_tags.values().any(|other| other == viewed)
+                    }
+                    _ => false,
+                };
+                if is_viewed_group_moved {
+                    self.ai_tasks_scope = if tag.is_empty() {
+                        TaskScope::Thread(d.thread_id.clone())
+                    } else {
+                        TaskScope::Tag(tag.clone())
+                    };
+                }
                 if tag.is_empty() {
-                    self.ai_thread_tags.remove(&d.thread_id);
                     self.show_toast(format!("Đã bỏ tag của «{}»", d.thread_name));
                 } else {
-                    self.ai_thread_tags.insert(d.thread_id.clone(), tag.clone());
                     self.show_toast(format!("Đã gắn «{}» vào tag {tag}", d.thread_name));
                 }
                 send_cmd(WorkerCmd::AiSetThreadTag {
@@ -673,7 +743,8 @@ impl ZaloGuiApp {
     }
 
     /// Sidebar groups: every customer tag and every untagged conversation that has tasks or
-    /// AI reading on, with open-task counts. Busiest first.
+    /// AI reading on, with open-task counts. Tags first, then conversations, each by name, so
+    /// rows do not jump when a count changes.
     fn task_groups(&self, now: i64) -> Vec<GroupStats> {
         let mut groups: Vec<GroupStats> = Vec::new();
         let add_thread = |groups: &mut Vec<GroupStats>, i: usize, thread_id: &str| {
@@ -682,18 +753,24 @@ impl ZaloGuiApp {
             }
         };
         for (thread_id, tag) in &self.ai_thread_tags {
-            let i = group_index(&mut groups, tag, true);
+            let i = group_index(&mut groups, TaskScope::Tag(tag.clone()), tag);
             add_thread(&mut groups, i, thread_id);
         }
         for state in self.ai_thread_states.values().filter(|s| s.is_enabled) {
             if !self.ai_thread_tags.contains_key(&state.thread_id) {
                 let name = self.thread_name_for(&state.thread_id);
-                let i = group_index(&mut groups, &name, false);
+                let scope = TaskScope::Thread(state.thread_id.clone());
+                let i = group_index(&mut groups, scope, &name);
                 add_thread(&mut groups, i, &state.thread_id);
             }
         }
         for t in &self.ai_tasks {
-            let i = group_index(&mut groups, t.group_label(), !t.tag.is_empty());
+            let scope = TaskScope::of(t);
+            let label = match &scope {
+                TaskScope::Tag(tag) => tag.clone(),
+                _ => self.thread_name_for(&t.thread_id),
+            };
+            let i = group_index(&mut groups, scope, &label);
             add_thread(&mut groups, i, &t.thread_id);
             if t.status == "open" {
                 if t.is_started {
@@ -707,9 +784,11 @@ impl ZaloGuiApp {
             }
         }
         groups.sort_by(|a, b| {
-            (b.todo + b.doing)
-                .cmp(&(a.todo + a.doing))
-                .then_with(|| a.label.cmp(&b.label))
+            b.scope
+                .is_tag()
+                .cmp(&a.scope.is_tag())
+                .then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+                .then_with(|| a.thread_ids.cmp(&b.thread_ids))
         });
         groups
     }
@@ -720,7 +799,11 @@ impl ZaloGuiApp {
         let filter = self.ai_tasks_filter;
         let groups = self.task_groups(now);
         let scope = match &self.ai_tasks_scope {
-            TaskScope::Group(label) if !groups.iter().any(|g| &g.label == label) => TaskScope::All,
+            gone @ (TaskScope::Tag(_) | TaskScope::Thread(_))
+                if !groups.iter().any(|g| &g.scope == gone) =>
+            {
+                TaskScope::All
+            }
             other => other.clone(),
         };
         let scoped: Vec<&AiTaskRow> = self.ai_tasks.iter().filter(|t| scope.contains(t)).collect();
@@ -771,16 +854,16 @@ impl ZaloGuiApp {
         let scope_title = match &scope {
             TaskScope::All => "Tất cả công việc".to_string(),
             TaskScope::Mentions => "Việc nhắc tên tôi".to_string(),
-            TaskScope::Group(label) => label.clone(),
+            TaskScope::Tag(tag) => tag.clone(),
+            TaskScope::Thread(thread_id) => self.thread_name_for(thread_id),
         };
         let untagged_thread: Option<(String, String)> = match &scope {
-            TaskScope::Group(label) => groups
-                .iter()
-                .find(|g| &g.label == label && !g.is_tag && g.thread_ids.len() == 1)
-                .map(|g| (g.thread_ids[0].clone(), g.label.clone())),
+            TaskScope::Thread(thread_id) => {
+                Some((thread_id.clone(), self.thread_name_for(thread_id)))
+            }
             _ => None,
         };
-        let shows_group = !matches!(scope, TaskScope::Group(_));
+        let shows_group = matches!(scope, TaskScope::All | TaskScope::Mentions);
         let prev_seen = self.ai_tasks_prev_seen_ms;
         let master_on = self.settings.ai_tasks_enabled;
         let status_line = self.ai_status_line.clone();
@@ -869,16 +952,16 @@ impl ZaloGuiApp {
                             );
                         }
                         for g in &groups {
-                            let kind = if g.is_tag {
+                            let kind = if g.scope.is_tag() {
                                 format!("Tag · {} nhóm", g.thread_ids.len())
                             } else {
                                 "Hội thoại".to_string()
                             };
                             let subtitle =
                                 format!("{kind} · {}", counts_text((g.todo, g.doing, g.overdue)));
-                            let is_selected = new_scope == TaskScope::Group(g.label.clone());
+                            let is_selected = new_scope == g.scope;
                             if scope_row(ui, pal, is_selected, &g.label, &subtitle, g.overdue) {
-                                new_scope = TaskScope::Group(g.label.clone());
+                                new_scope = g.scope.clone();
                             }
                         }
                         if !enabled_threads.is_empty() {
@@ -1044,7 +1127,9 @@ impl ZaloGuiApp {
         for intent in intents {
             match intent {
                 TaskIntent::Change(task_id, change) => {
+                    let mut hidden_title: Option<String> = None;
                     if let AiTaskChange::MoveTo(column) = &change {
+                        let is_column_collapsed = !self.ai_tasks_show_dismissed;
                         let Some(task) = self.ai_tasks.iter_mut().find(|t| t.task_id == task_id)
                         else {
                             continue;
@@ -1061,8 +1146,16 @@ impl ZaloGuiApp {
                             TaskColumn::Done => task.status = "done".into(),
                             TaskColumn::Dismissed => task.status = "dismissed".into(),
                         }
+                        if *column == TaskColumn::Dismissed && is_column_collapsed {
+                            hidden_title = Some(task.title.chars().take(60).collect());
+                        }
                     }
                     send_cmd(WorkerCmd::AiUpdateTask { task_id, change });
+                    if let Some(title) = hidden_title {
+                        self.show_toast(format!(
+                            "Đã bỏ qua «{title}». Bấm «Mở» ở cột Bỏ qua để xem lại."
+                        ));
+                    }
                 }
                 TaskIntent::Jump(thread_id, msg_id) => {
                     self.tasks_view_open = false;
@@ -1207,10 +1300,7 @@ fn render_kanban_column(
                         ui.label(RichText::new(hint).size(11.0).color(pal.text_muted));
                     }
                     for t in view.cards {
-                        let id = Id::new(("ai_task_card", t.task_id.as_str()));
-                        ui.dnd_drag_source(id, TaskDrag(t.task_id.clone()), |ui| {
-                            render_task_card(ui, pal, t, view, intents);
-                        });
+                        draggable_task_card(ui, pal, t, view, intents);
                         ui.add_space(6.0);
                     }
                 });
@@ -1230,6 +1320,54 @@ fn render_kanban_column(
             AiTaskChange::MoveTo(view.column),
         ));
     }
+}
+
+/// A task card that can be dragged to another column while its buttons stay clickable.
+///
+/// `Ui::dnd_drag_source` lays a drag-only area over the whole card, and egui then ignores
+/// clicks on anything under it. Here the drag area is registered before the card, from the
+/// rectangle the card had in the previous frame, so the card's buttons sit on top of it.
+fn draggable_task_card(
+    ui: &mut egui::Ui,
+    pal: &ThemePalette,
+    t: &AiTaskRow,
+    view: &ColumnView<'_>,
+    intents: &mut Vec<TaskIntent>,
+) {
+    let id = Id::new(("ai_task_card", t.task_id.as_str()));
+    if ui.ctx().is_being_dragged(id) {
+        egui::DragAndDrop::set_payload(ui.ctx(), TaskDrag(t.task_id.clone()));
+        let layer_id = egui::LayerId::new(egui::Order::Tooltip, id);
+        let response = ui
+            .with_layer_id(layer_id, |ui| render_task_card(ui, pal, t, view, intents))
+            .response;
+        if let Some(pointer) = ui.ctx().pointer_interact_pos() {
+            let delta = pointer - response.rect.center();
+            ui.ctx().transform_layer_shapes(
+                layer_id,
+                egui::emath::TSTransform::from_translation(delta),
+            );
+        }
+        return;
+    }
+    let rect_id = id.with("rect");
+    if let Some(rect) = ui.ctx().data(|d| d.get_temp::<Rect>(rect_id)) {
+        ui.interact(rect, id, Sense::drag())
+            .on_hover_cursor(CursorIcon::Grab);
+    }
+    let response = ui
+        .scope(|ui| render_task_card(ui, pal, t, view, intents))
+        .response;
+    ui.ctx().data_mut(|d| d.insert_temp(rect_id, response.rect));
+}
+
+/// Small one-line tag on a card. It moves to the next row whole instead of breaking in the
+/// middle when the column is narrow.
+fn chip(ui: &mut egui::Ui, text: impl Into<String>, color: Color32) {
+    ui.add(
+        egui::Label::new(RichText::new(text).size(10.5).color(color))
+            .wrap_mode(egui::TextWrapMode::Extend),
+    );
 }
 
 /// One task card: tags, title, source, and the actions its column allows.
@@ -1260,16 +1398,12 @@ fn render_task_card(
             ui.style_mut().interaction.selectable_labels = false;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                ui.label(
-                    RichText::new(category_label(&t.category))
-                        .size(10.5)
-                        .color(pal.primary_hover),
-                );
+                chip(ui, category_label(&t.category), pal.primary_hover);
                 if t.is_mention {
-                    ui.label(RichText::new("@ Nhắc tôi").size(10.5).color(pal.warning));
+                    chip(ui, "@ Nhắc tôi", pal.warning);
                 }
                 if is_open && t.created_at_ms > view.prev_seen {
-                    ui.label(RichText::new("Mới").size(10.5).color(pal.accent_online));
+                    chip(ui, "Mới", pal.accent_online);
                 }
                 if let Some(due) = t.due_at_ms {
                     let color = if is_overdue {
@@ -1279,10 +1413,10 @@ fn render_task_card(
                     } else {
                         pal.text_secondary
                     };
-                    ui.label(
-                        RichText::new(format!("Hạn {}", crate::ai_tasks::format_due(due, now)))
-                            .size(10.5)
-                            .color(color),
+                    chip(
+                        ui,
+                        format!("Hạn {}", crate::ai_tasks::format_due(due, now)),
+                        color,
                     );
                 }
             });
@@ -1318,6 +1452,8 @@ fn render_task_card(
             }
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
+                // Same height for the "Khác" menu button as for the small buttons beside it.
+                ui.spacing_mut().button_padding.y = 0.0;
                 let change = |c: AiTaskChange| TaskIntent::Change(t.task_id.clone(), c);
                 let move_to = |column: TaskColumn| change(AiTaskChange::MoveTo(column));
                 match view.column {

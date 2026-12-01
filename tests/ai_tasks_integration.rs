@@ -809,6 +809,22 @@ fn kanban_moves_keep_in_progress_tasks_open_for_ai() {
 }
 
 #[test]
+fn thread_states_carry_the_stored_conversation_name() {
+    let st = store();
+    let conn = st.connection();
+    insert_thread(conn, "g1", "Công ty Alpha - Kỹ thuật");
+    set_thread_enabled(conn, "g1", true, "opencode.ai", 0, NOW).unwrap();
+    set_thread_enabled(conn, "g2", true, "opencode.ai", 0, NOW).unwrap();
+    let mut states = load_thread_states(conn).unwrap();
+    states.sort_by(|a, b| a.thread_id.cmp(&b.thread_id));
+    assert_eq!(states[0].thread_name, "Công ty Alpha - Kỹ thuật");
+    assert_eq!(
+        states[1].thread_name, "",
+        "a conversation that is not stored yet has no name"
+    );
+}
+
+#[test]
 fn customer_tag_gathers_tasks_of_several_conversations() {
     let st = store();
     let conn = st.connection();

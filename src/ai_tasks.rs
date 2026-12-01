@@ -593,6 +593,8 @@ pub struct ThreadState {
     pub last_error: String,
     pub suggested_label: String,
     pub label_confidence: f64,
+    /// Name stored in `threads`; empty when the conversation is not stored yet.
+    pub thread_name: String,
 }
 
 /// All thread states (enabled or previously enabled).
@@ -601,9 +603,11 @@ pub struct ThreadState {
 /// Returns an error when the query fails.
 pub fn load_thread_states(conn: &Connection) -> Result<Vec<ThreadState>> {
     let mut stmt = conn.prepare(
-        "SELECT thread_id, is_enabled, consent_host, cursor_ts_ms, cursor_msg_id, last_run_at_ms,
-                fail_count, next_attempt_at_ms, last_error, suggested_label, label_confidence
-         FROM ai_thread_state LIMIT 1000",
+        "SELECT s.thread_id, s.is_enabled, s.consent_host, s.cursor_ts_ms, s.cursor_msg_id,
+                s.last_run_at_ms, s.fail_count, s.next_attempt_at_ms, s.last_error,
+                s.suggested_label, s.label_confidence, COALESCE(th.name, '')
+         FROM ai_thread_state s LEFT JOIN threads th ON th.thread_id = s.thread_id
+         LIMIT 1000",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(ThreadState {
@@ -618,6 +622,7 @@ pub fn load_thread_states(conn: &Connection) -> Result<Vec<ThreadState>> {
             last_error: r.get(8)?,
             suggested_label: r.get(9)?,
             label_confidence: r.get(10)?,
+            thread_name: r.get(11)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
