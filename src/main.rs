@@ -30,7 +30,7 @@ fn run_async<F: std::future::Future<Output = Result<()>>>(fut: F) -> Result<()> 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("ctdozlite v{}", env!("CARGO_PKG_VERSION"));
+        println!("i-alo v{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     if args.iter().any(|a| a == "--check-update") {
@@ -132,7 +132,7 @@ fn main() -> Result<()> {
                     anyhow::bail!("--auth set <key>: thiếu key");
                 }
                 auth::keychain_set(key.trim())?;
-                println!("Đã lưu key vào OS keychain (ctdozlite/llm-api-key).");
+                println!("Đã lưu key vào OS keychain (i-alo/llm-api-key).");
                 return Ok(());
             }
             "clear" => {
@@ -185,7 +185,7 @@ fn main() -> Result<()> {
         .and_then(|i| args.get(i + 1))
         .and_then(|v| v.parse::<u16>().ok())
         .or_else(|| {
-            std::env::var("CTDOZLITE_API_PORT")
+            std::env::var("I_ALO_API_PORT")
                 .ok()
                 .and_then(|v| v.parse::<u16>().ok())
         });
@@ -238,14 +238,14 @@ fn main() -> Result<()> {
                 }
             }
             Ok(single_instance::Acquired::AlreadyRunning) if !launches_gui => {
-                eprintln!("ctdozlite đang chạy: hãy thoát ứng dụng trước khi đăng xuất.");
+                eprintln!("i-alo đang chạy: hãy thoát ứng dụng trước khi đăng xuất.");
                 return Ok(());
             }
             Ok(single_instance::Acquired::AlreadyRunning) => {
                 // This process exits right away, so the in-memory log would lose it.
                 match single_instance::notify_running(here) {
-                    Ok(()) => println!("ℹ️ ctdozlite đang chạy, đã mở lại cửa sổ hiện có."),
-                    Err(err) => eprintln!("ctdozlite: không gọi được cửa sổ đang chạy: {err}"),
+                    Ok(()) => println!("ℹ️ i-alo đang chạy, đã mở lại cửa sổ hiện có."),
+                    Err(err) => eprintln!("i-alo: không gọi được cửa sổ đang chạy: {err}"),
                 }
                 return Ok(());
             }
@@ -376,8 +376,10 @@ fn main() -> Result<()> {
             return run_headless_gateway(s, addr);
         }
         if launch_gui {
-            std::env::set_var("CTDOZLITE_GATEWAY_LISTEN", addr.to_string());
-            println!("🛰️ Máy đại diện sẽ lắng nghe tại http://{addr} (ghép đôi: ctdozlite --gateway-pair)");
+            std::env::set_var("I_ALO_GATEWAY_LISTEN", addr.to_string());
+            println!(
+                "🛰️ Máy đại diện sẽ lắng nghe tại http://{addr} (ghép đôi: i-alo --gateway-pair)"
+            );
         }
     }
 
@@ -391,7 +393,7 @@ fn main() -> Result<()> {
             return run_async(api_mcp::run_local_http_server(shared, port, cli_db));
         }
         if launch_gui {
-            std::env::set_var("CTDOZLITE_API_PORT", port.to_string());
+            std::env::set_var("I_ALO_API_PORT", port.to_string());
         }
     }
 
@@ -399,7 +401,7 @@ fn main() -> Result<()> {
     // Open the native GUI window IMMEDIATELY without blocking on network requests!
     // Background worker in `gui.rs` handles `get_server_info`, `get_friends`, and `poll_new_messages`.
     if launch_gui {
-        println!("🚀 Đang khởi chạy giao diện đồ họa ctdozlite (egui)…");
+        println!("🚀 Đang khởi chạy giao diện đồ họa i-alo (egui)…");
         #[cfg(target_os = "windows")]
         if dev_mode {
             #[link(name = "kernel32")]
@@ -411,11 +413,11 @@ fn main() -> Result<()> {
             }
         }
         let mut viewport = eframe::egui::ViewportBuilder::default()
-            .with_app_id("ctdozlite")
+            .with_app_id("i-alo")
             .with_decorations(false)
             .with_inner_size([1020.0, 700.0])
             .with_min_inner_size([480.0, 360.0])
-            .with_title("ctdozlite");
+            .with_title("i-alo");
         if let Some(icon) = gui::load_app_icon() {
             viewport = viewport.with_icon(std::sync::Arc::new(icon));
         }
@@ -442,7 +444,7 @@ fn main() -> Result<()> {
         // Borrowed, not moved: the guard (and its lock) must outlive the creator closure.
         let show_target = instance_guard.as_mut();
         let res = eframe::run_native(
-            "ctdozlite",
+            "i-alo",
             native_options,
             Box::new(move |cc| {
                 if let Some(guard) = show_target {
@@ -708,7 +710,7 @@ fn ensure_no_running_instance() -> Result<Option<single_instance::InstanceGuard>
     match single_instance::acquire(std::path::Path::new(".")) {
         Ok(single_instance::Acquired::Primary(guard)) => Ok(Some(guard)),
         Ok(single_instance::Acquired::AlreadyRunning) => {
-            anyhow::bail!("ctdozlite đang chạy trên thư mục dữ liệu này: hãy thoát ứng dụng trước")
+            anyhow::bail!("i-alo đang chạy trên thư mục dữ liệu này: hãy thoát ứng dụng trước")
         }
         Err(err) => {
             logger::log_error("main::single_instance", &err.to_string());
@@ -730,7 +732,7 @@ fn run_gateway_cli(args: &[String]) -> Result<bool> {
         let minutes = (expires_at - gateway::now_secs()).max(0) / 60;
         println!("🔑 Mã ghép đôi: {code} (dùng một lần, hết hạn sau {minutes} phút)");
         println!(
-            "   Trên máy client: ctdozlite --data-dir <thư mục riêng> --gateway-join http://<IP máy đại diện>:{} --pair-code {code}",
+            "   Trên máy client: i-alo --data-dir <thư mục riêng> --gateway-join http://<IP máy đại diện>:{} --pair-code {code}",
             gateway::DEFAULT_GATEWAY_PORT
         );
         return Ok(true);
@@ -768,7 +770,7 @@ fn run_gateway_cli(args: &[String]) -> Result<bool> {
             "✓ Đã ghép đôi với máy đại diện {} (thiết bị {})",
             cfg.url, cfg.device_id
         );
-        println!("   Chạy ctdozlite với cùng --data-dir để dùng tài khoản qua máy đại diện.");
+        println!("   Chạy i-alo với cùng --data-dir để dùng tài khoản qua máy đại diện.");
         return Ok(true);
     }
     if args.iter().any(|a| a == "--gateway-leave") {
@@ -793,7 +795,7 @@ fn run_headless_gateway(s: Session, addr: std::net::SocketAddr) -> Result<()> {
     let _guard = match single_instance::acquire(std::path::Path::new(".")) {
         Ok(single_instance::Acquired::Primary(guard)) => Some(guard),
         Ok(single_instance::Acquired::AlreadyRunning) => anyhow::bail!(
-            "ctdozlite đang chạy trên thư mục dữ liệu này: dùng --gateway-listen cùng giao diện thay vì --gateway-only"
+            "i-alo đang chạy trên thư mục dữ liệu này: dùng --gateway-listen cùng giao diện thay vì --gateway-only"
         ),
         Err(err) => {
             logger::log_error("main::single_instance", &err.to_string());
@@ -802,13 +804,11 @@ fn run_headless_gateway(s: Session, addr: std::net::SocketAddr) -> Result<()> {
     };
     if s.login.is_none() || s.effective_zpw_sek().is_none() {
         anyhow::bail!(
-            "Máy đại diện cần đăng nhập Zalo trước: mở ctdozlite (giao diện) trên thư mục dữ liệu này để đăng nhập"
+            "Máy đại diện cần đăng nhập Zalo trước: mở i-alo (giao diện) trên thư mục dữ liệu này để đăng nhập"
         );
     }
     let data_dir = std::env::current_dir()?;
-    println!(
-        "🛰️ Máy đại diện đang lắng nghe tại http://{addr} (ghép đôi: ctdozlite --gateway-pair)"
-    );
+    println!("🛰️ Máy đại diện đang lắng nghe tại http://{addr} (ghép đôi: i-alo --gateway-pair)");
     run_async(async move {
         let shared = std::sync::Arc::new(tokio::sync::Mutex::new(s));
         let mut events = socket::spawn(shared.lock().await.clone());

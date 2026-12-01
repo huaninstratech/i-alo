@@ -1,6 +1,6 @@
-# Tài liệu kỹ thuật ctdozlite
+# Tài liệu kỹ thuật i-alo
 
-Thư mục này chứa tài liệu chi tiết về cách sử dụng, cấu trúc mã nguồn và giao thức mạng của `ctdozlite` (`zalo-rust`).
+Thư mục này chứa tài liệu chi tiết về cách sử dụng, cấu trúc mã nguồn và giao thức mạng của `i-alo` (`zalo-rust`).
 
 ## Danh mục tài liệu
 
@@ -35,18 +35,18 @@ Bộ quy chuẩn bắt buộc cho mọi thay đổi mã nguồn, nằm tại [`d
 ## Biên dịch và chạy nhanh
 
 ```bash
-git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+git clone https://github.com/huaninstratech/i-alo.git
+cd i-alo
 cargo build --release
 
 # Chạy giao diện đồ họa (mặc định)
-./target/release/ctdozlite --gui
+./target/release/i-alo --gui
 
 # Chạy giao diện terminal
-./target/release/ctdozlite --tui --qr
+./target/release/i-alo --tui --qr
 
 # Bật thêm bảng kiểm tra mạng (Dev Inspector)
-./target/release/ctdozlite --gui --dev
+./target/release/i-alo --gui --dev
 ```
 
 ## Xây dựng trang tài liệu

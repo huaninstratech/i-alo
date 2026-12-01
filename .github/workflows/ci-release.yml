@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(cargo metadata --locked --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "ctdozlite") | .version')
+            | jq -r '.packages[] | select(.name == "i-alo") | .version')
           test -n "$version"
 
           if [[ -n "${INPUT_VERSION:-}" ]]; then
@@ -119,17 +119,17 @@ jobs:
             libgtk-3-dev rpm file desktop-file-utils libfuse2
       - name: Build release binary (static libopus & sqlite3)
         run: |
-          cargo build --release --locked --bin ctdozlite
-          strip target/release/ctdozlite
+          cargo build --release --locked --bin i-alo
+          strip target/release/i-alo
           chmod +x packaging/linux/install.sh packaging/linux/uninstall.sh
       - name: Package .deb (Debian / Ubuntu 22.04+ / Linux Mint / Kali / Pop!_OS / Zorin)
         run: |
           mkdir -p dist pkg_deb/DEBIAN pkg_deb/usr/bin pkg_deb/usr/share/applications pkg_deb/usr/share/icons/hicolor/256x256/apps
-          cp target/release/ctdozlite pkg_deb/usr/bin/ctdozlite
-          cp packaging/linux/ctdozlite.desktop pkg_deb/usr/share/applications/ctdozlite.desktop
-          cp src/assets/app_icon.png pkg_deb/usr/share/icons/hicolor/256x256/apps/ctdozlite.png
+          cp target/release/i-alo pkg_deb/usr/bin/i-alo
+          cp packaging/linux/i-alo.desktop pkg_deb/usr/share/applications/i-alo.desktop
+          cp src/assets/app_icon.png pkg_deb/usr/share/icons/hicolor/256x256/apps/i-alo.png
           cat > pkg_deb/DEBIAN/control << EOF
-          Package: ctdozlite
+          Package: i-alo
           Version: ${VERSION}
           Section: net
           Priority: optional
@@ -139,12 +139,12 @@ jobs:
           Maintainer: TIPC1110 <tienichpc1110@gmail.com>
           Description: Lightweight native Zalo PC client written in Rust
           EOF
-          dpkg-deb --build --root-owner-group pkg_deb "dist/ctdozlite_${VERSION}_amd64.deb"
+          dpkg-deb --build --root-owner-group pkg_deb "dist/i-alo_${VERSION}_amd64.deb"
       - name: Package .rpm (Fedora / RHEL / Rocky / AlmaLinux / CentOS / openSUSE)
         run: |
           mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-          cat > rpmbuild/SPECS/ctdozlite.spec << 'EOF'
-          Name:           ctdozlite
+          cat > rpmbuild/SPECS/i-alo.spec << 'EOF'
+          Name:           i-alo
           Version:        @VERSION@
           Release:        1
           Summary:        Native Zalo Desktop Client written in Rust
@@ -161,57 +161,57 @@ jobs:
           mkdir -p %{buildroot}/usr/bin
           mkdir -p %{buildroot}/usr/share/applications
           mkdir -p %{buildroot}/usr/share/icons/hicolor/256x256/apps
-          install -m 755 %{_topdir}/../target/release/ctdozlite %{buildroot}/usr/bin/ctdozlite
-          install -m 644 %{_topdir}/../packaging/linux/ctdozlite.desktop %{buildroot}/usr/share/applications/ctdozlite.desktop
-          install -m 644 %{_topdir}/../src/assets/app_icon.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/ctdozlite.png
+          install -m 755 %{_topdir}/../target/release/i-alo %{buildroot}/usr/bin/i-alo
+          install -m 644 %{_topdir}/../packaging/linux/i-alo.desktop %{buildroot}/usr/share/applications/i-alo.desktop
+          install -m 644 %{_topdir}/../src/assets/app_icon.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/i-alo.png
 
           %files
-          /usr/bin/ctdozlite
-          /usr/share/applications/ctdozlite.desktop
-          /usr/share/icons/hicolor/256x256/apps/ctdozlite.png
+          /usr/bin/i-alo
+          /usr/share/applications/i-alo.desktop
+          /usr/share/icons/hicolor/256x256/apps/i-alo.png
           EOF
-          sed -i "s/@VERSION@/${VERSION}/" rpmbuild/SPECS/ctdozlite.spec
-          rpmbuild --define "_topdir $(pwd)/rpmbuild" -bb rpmbuild/SPECS/ctdozlite.spec
-          cp rpmbuild/RPMS/x86_64/*.rpm "dist/ctdozlite-${VERSION}-1.x86_64.rpm"
+          sed -i "s/@VERSION@/${VERSION}/" rpmbuild/SPECS/i-alo.spec
+          rpmbuild --define "_topdir $(pwd)/rpmbuild" -bb rpmbuild/SPECS/i-alo.spec
+          cp rpmbuild/RPMS/x86_64/*.rpm "dist/i-alo-${VERSION}-1.x86_64.rpm"
       - name: Package .AppImage (Universal single-file executable for all Linux distros)
         run: |
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
-          cp target/release/ctdozlite AppDir/usr/bin/ctdozlite
-          cp packaging/linux/ctdozlite.desktop AppDir/ctdozlite.desktop
-          cp packaging/linux/ctdozlite.desktop AppDir/usr/share/applications/ctdozlite.desktop
-          cp src/assets/app_icon.png AppDir/ctdozlite.png
+          cp target/release/i-alo AppDir/usr/bin/i-alo
+          cp packaging/linux/i-alo.desktop AppDir/i-alo.desktop
+          cp packaging/linux/i-alo.desktop AppDir/usr/share/applications/i-alo.desktop
+          cp src/assets/app_icon.png AppDir/i-alo.png
           cp src/assets/app_icon.png AppDir/.DirIcon
-          cp src/assets/app_icon.png AppDir/usr/share/icons/hicolor/256x256/apps/ctdozlite.png
+          cp src/assets/app_icon.png AppDir/usr/share/icons/hicolor/256x256/apps/i-alo.png
           cat > AppDir/AppRun << 'EOF'
           #!/bin/sh
           HERE="$(dirname "$(readlink -f "${0}")")"
           export PATH="${HERE}/usr/bin:${PATH}"
           if [ $# -eq 0 ]; then
-              exec "${HERE}/usr/bin/ctdozlite" --gui
+              exec "${HERE}/usr/bin/i-alo" --gui
           else
-              exec "${HERE}/usr/bin/ctdozlite" "$@"
+              exec "${HERE}/usr/bin/i-alo" "$@"
           fi
           EOF
           chmod +x AppDir/AppRun
           curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "dist/ctdozlite-${VERSION}-x86_64.AppImage"
-          chmod +x "dist/ctdozlite-${VERSION}-x86_64.AppImage"
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "dist/i-alo-${VERSION}-x86_64.AppImage"
+          chmod +x "dist/i-alo-${VERSION}-x86_64.AppImage"
       - name: Package portable .tar.gz with universal install.sh (Arch / Manjaro / Gentoo / Void / any Linux)
         run: |
-          STAGE="ctdozlite-${VERSION}-linux-x86_64"
+          STAGE="i-alo-${VERSION}-linux-x86_64"
           mkdir -p "$STAGE"
-          cp target/release/ctdozlite "$STAGE/ctdozlite"
+          cp target/release/i-alo "$STAGE/i-alo"
           cp packaging/linux/install.sh "$STAGE/install.sh"
           cp packaging/linux/uninstall.sh "$STAGE/uninstall.sh"
-          cp packaging/linux/ctdozlite.desktop "$STAGE/ctdozlite.desktop"
-          cp src/assets/app_icon.png "$STAGE/ctdozlite.png"
+          cp packaging/linux/i-alo.desktop "$STAGE/i-alo.desktop"
+          cp src/assets/app_icon.png "$STAGE/i-alo.png"
           cp README.md LICENSE-MIT LICENSE-APACHE "$STAGE/"
-          chmod +x "$STAGE/ctdozlite" "$STAGE/install.sh" "$STAGE/uninstall.sh"
+          chmod +x "$STAGE/i-alo" "$STAGE/install.sh" "$STAGE/uninstall.sh"
           tar -czf "dist/${STAGE}.tar.gz" "$STAGE"
       - uses: actions/upload-artifact@v4
         with:
-          name: ctdozlite-linux-packages
+          name: i-alo-linux-packages
           path: dist/*
 
   # 2. Legacy Linux build on Debian 11 Bullseye (glibc 2.31) for older distros (Ubuntu 20.04, Debian 11, Mint 20, RHEL/Rocky 8.x/9.x)
@@ -241,15 +241,15 @@ jobs:
           key: bullseye-glibc231
       - name: Build legacy release binary & .deb + .tar.gz
         run: |
-          cargo build --release --locked --bin ctdozlite
-          strip target/release/ctdozlite
+          cargo build --release --locked --bin i-alo
+          strip target/release/i-alo
           chmod +x packaging/linux/install.sh packaging/linux/uninstall.sh
           mkdir -p dist pkg_deb/DEBIAN pkg_deb/usr/bin pkg_deb/usr/share/applications pkg_deb/usr/share/icons/hicolor/256x256/apps
-          cp target/release/ctdozlite pkg_deb/usr/bin/ctdozlite
-          cp packaging/linux/ctdozlite.desktop pkg_deb/usr/share/applications/ctdozlite.desktop
-          cp src/assets/app_icon.png pkg_deb/usr/share/icons/hicolor/256x256/apps/ctdozlite.png
+          cp target/release/i-alo pkg_deb/usr/bin/i-alo
+          cp packaging/linux/i-alo.desktop pkg_deb/usr/share/applications/i-alo.desktop
+          cp src/assets/app_icon.png pkg_deb/usr/share/icons/hicolor/256x256/apps/i-alo.png
           cat > pkg_deb/DEBIAN/control << EOF
-          Package: ctdozlite
+          Package: i-alo
           Version: ${VERSION}
           Section: net
           Priority: optional
@@ -259,21 +259,21 @@ jobs:
           Maintainer: TIPC1110 <tienichpc1110@gmail.com>
           Description: Lightweight native Zalo PC client written in Rust (glibc 2.31+ compatible)
           EOF
-          dpkg-deb --build --root-owner-group pkg_deb "dist/ctdozlite_${VERSION}_legacy_glibc2.31_amd64.deb"
+          dpkg-deb --build --root-owner-group pkg_deb "dist/i-alo_${VERSION}_legacy_glibc2.31_amd64.deb"
 
-          STAGE="ctdozlite-${VERSION}-linux-x86_64-legacy-glibc2.31"
+          STAGE="i-alo-${VERSION}-linux-x86_64-legacy-glibc2.31"
           mkdir -p "$STAGE"
-          cp target/release/ctdozlite "$STAGE/ctdozlite"
+          cp target/release/i-alo "$STAGE/i-alo"
           cp packaging/linux/install.sh "$STAGE/install.sh"
           cp packaging/linux/uninstall.sh "$STAGE/uninstall.sh"
-          cp packaging/linux/ctdozlite.desktop "$STAGE/ctdozlite.desktop"
-          cp src/assets/app_icon.png "$STAGE/ctdozlite.png"
+          cp packaging/linux/i-alo.desktop "$STAGE/i-alo.desktop"
+          cp src/assets/app_icon.png "$STAGE/i-alo.png"
           cp README.md LICENSE-MIT LICENSE-APACHE "$STAGE/"
-          chmod +x "$STAGE/ctdozlite" "$STAGE/install.sh" "$STAGE/uninstall.sh"
+          chmod +x "$STAGE/i-alo" "$STAGE/install.sh" "$STAGE/uninstall.sh"
           tar -czf "dist/${STAGE}.tar.gz" "$STAGE"
       - uses: actions/upload-artifact@v4
         with:
-          name: ctdozlite-linux-legacy
+          name: i-alo-linux-legacy
           path: dist/*
 
   windows-exe:
@@ -294,15 +294,15 @@ jobs:
       - name: Build release binary & installer
         shell: pwsh
         run: |
-          cargo build --release --locked --bin ctdozlite
+          cargo build --release --locked --bin i-alo
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target\release\ctdozlite.exe "dist\ctdozlite-$($env:VERSION)-portable-windows-x86_64.exe"
-          Compress-Archive -Path "dist\ctdozlite-$($env:VERSION)-portable-windows-x86_64.exe","README.md","LICENSE-MIT","LICENSE-APACHE" -DestinationPath "dist\ctdozlite-$($env:VERSION)-portable-windows-x86_64.zip" -Force
+          Copy-Item target\release\i-alo.exe "dist\i-alo-$($env:VERSION)-portable-windows-x86_64.exe"
+          Compress-Archive -Path "dist\i-alo-$($env:VERSION)-portable-windows-x86_64.exe","README.md","LICENSE-MIT","LICENSE-APACHE" -DestinationPath "dist\i-alo-$($env:VERSION)-portable-windows-x86_64.zip" -Force
           iscc "/DMyAppVersion=$($env:VERSION)" packaging\windows\installer.iss
-          Move-Item dist\ctdozlite-setup-windows-x86_64.exe "dist\ctdozlite-$($env:VERSION)-setup-windows-x86_64.exe" -Force
+          Move-Item dist\i-alo-setup-windows-x86_64.exe "dist\i-alo-$($env:VERSION)-setup-windows-x86_64.exe" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: ctdozlite-windows-exe
+          name: i-alo-windows-exe
           path: |
             dist/*.exe
             dist/*.zip
@@ -340,24 +340,24 @@ jobs:
 
           echo "=== [1/4] Building Apple Silicon (aarch64-apple-darwin) ==="
           CMAKE_TOOLCHAIN_FILE="$PWD/packaging/macos/toolchain-arm64.cmake" \
-            cargo build --release --locked --target aarch64-apple-darwin --bin ctdozlite
+            cargo build --release --locked --target aarch64-apple-darwin --bin i-alo
 
           echo "=== [2/4] Building Mac Intel (x86_64-apple-darwin) ==="
           CMAKE_TOOLCHAIN_FILE="$PWD/packaging/macos/toolchain-x86_64.cmake" \
-            cargo build --release --locked --target x86_64-apple-darwin --bin ctdozlite
+            cargo build --release --locked --target x86_64-apple-darwin --bin i-alo
 
           echo "=== [3/4] Creating Universal Binary (arm64 + x86_64) via lipo ==="
           mkdir -p target/universal-apple-darwin/release
           lipo -create \
-            target/aarch64-apple-darwin/release/ctdozlite \
-            target/x86_64-apple-darwin/release/ctdozlite \
-            -output target/universal-apple-darwin/release/ctdozlite
-          lipo -info target/universal-apple-darwin/release/ctdozlite
+            target/aarch64-apple-darwin/release/i-alo \
+            target/x86_64-apple-darwin/release/i-alo \
+            -output target/universal-apple-darwin/release/i-alo
+          lipo -info target/universal-apple-darwin/release/i-alo
 
           echo "=== Verifying zero Homebrew dynamic library dependencies ==="
-          otool -L target/aarch64-apple-darwin/release/ctdozlite
-          otool -L target/x86_64-apple-darwin/release/ctdozlite
-          if otool -L target/universal-apple-darwin/release/ctdozlite | grep -E '/opt/homebrew|/usr/local'; then
+          otool -L target/aarch64-apple-darwin/release/i-alo
+          otool -L target/x86_64-apple-darwin/release/i-alo
+          if otool -L target/universal-apple-darwin/release/i-alo | grep -E '/opt/homebrew|/usr/local'; then
             echo "ERROR: Binary still links against Homebrew dylib!"
             exit 1
           fi
@@ -379,29 +379,29 @@ jobs:
             local vol_name="$3"
             local stage_dir
             stage_dir="$(mktemp -d)"
-            mkdir -p "$stage_dir/ctdozlite.app/Contents/MacOS"
-            mkdir -p "$stage_dir/ctdozlite.app/Contents/Resources"
-            cp "$bin_path" "$stage_dir/ctdozlite.app/Contents/MacOS/ctdozlite"
-            chmod +x "$stage_dir/ctdozlite.app/Contents/MacOS/ctdozlite"
+            mkdir -p "$stage_dir/i-alo.app/Contents/MacOS"
+            mkdir -p "$stage_dir/i-alo.app/Contents/Resources"
+            cp "$bin_path" "$stage_dir/i-alo.app/Contents/MacOS/i-alo"
+            chmod +x "$stage_dir/i-alo.app/Contents/MacOS/i-alo"
             case "$bin_path" in
               target/aarch64-*) swift_targets="arm64-apple-macosx11.0" ;;
               target/x86_64-*) swift_targets="x86_64-apple-macosx11.0" ;;
               *) swift_targets="arm64-apple-macosx11.0,x86_64-apple-macosx11.0" ;;
             esac
             # Public builds deliberately omit externally licensed codec JS/WASM.
-            env -u HISTORY_CODEC_ASSETS SWIFT_TARGETS="$swift_targets" bash native/macos/build-native-helpers.sh "$stage_dir/ctdozlite.app"
+            env -u HISTORY_CODEC_ASSETS SWIFT_TARGETS="$swift_targets" bash native/macos/build-native-helpers.sh "$stage_dir/i-alo.app"
             helper_arches="$(lipo -archs "$bin_path" | xargs | tr ' ' ',')"
-            python3 packaging/macos/validate-native-bundle.py "$stage_dir/ctdozlite.app" --arches "$helper_arches"
-            cp packaging/macos/Info.plist "$stage_dir/ctdozlite.app/Contents/Info.plist"
-            plutil -replace CFBundleShortVersionString -string "$VER" "$stage_dir/ctdozlite.app/Contents/Info.plist"
-            printf 'APPL????' > "$stage_dir/ctdozlite.app/Contents/PkgInfo"
+            python3 packaging/macos/validate-native-bundle.py "$stage_dir/i-alo.app" --arches "$helper_arches"
+            cp packaging/macos/Info.plist "$stage_dir/i-alo.app/Contents/Info.plist"
+            plutil -replace CFBundleShortVersionString -string "$VER" "$stage_dir/i-alo.app/Contents/Info.plist"
+            printf 'APPL????' > "$stage_dir/i-alo.app/Contents/PkgInfo"
             if [ -f build_icon/AppIcon.icns ]; then
-              cp build_icon/AppIcon.icns "$stage_dir/ctdozlite.app/Contents/Resources/AppIcon.icns"
+              cp build_icon/AppIcon.icns "$stage_dir/i-alo.app/Contents/Resources/AppIcon.icns"
             fi
-            xattr -cr "$stage_dir/ctdozlite.app" || true
-            codesign --force --sign - "$stage_dir/ctdozlite.app/Contents/Helpers/DailyNotifier.app"
-            codesign --force --deep --sign - "$stage_dir/ctdozlite.app"
-            codesign --verify --deep --strict "$stage_dir/ctdozlite.app"
+            xattr -cr "$stage_dir/i-alo.app" || true
+            codesign --force --sign - "$stage_dir/i-alo.app/Contents/Helpers/DailyNotifier.app"
+            codesign --force --deep --sign - "$stage_dir/i-alo.app"
+            codesign --verify --deep --strict "$stage_dir/i-alo.app"
             ln -s /Applications "$stage_dir/Applications"
 
             for attempt in 1 2 3 4 5; do
@@ -416,14 +416,14 @@ jobs:
           }
 
           echo "=== [4/4] Packaging .dmg installers (Apple Silicon, Intel, Universal) ==="
-          package_dmg "target/aarch64-apple-darwin/release/ctdozlite" "dist/ctdozlite-${VER}-macos-arm64.dmg" "ctdozlite (Apple Silicon)"
-          package_dmg "target/x86_64-apple-darwin/release/ctdozlite" "dist/ctdozlite-${VER}-macos-x86_64.dmg" "ctdozlite (Intel)"
-          package_dmg "target/universal-apple-darwin/release/ctdozlite" "dist/ctdozlite-${VER}-macos.dmg" "ctdozlite"
+          package_dmg "target/aarch64-apple-darwin/release/i-alo" "dist/i-alo-${VER}-macos-arm64.dmg" "i-alo (Apple Silicon)"
+          package_dmg "target/x86_64-apple-darwin/release/i-alo" "dist/i-alo-${VER}-macos-x86_64.dmg" "i-alo (Intel)"
+          package_dmg "target/universal-apple-darwin/release/i-alo" "dist/i-alo-${VER}-macos.dmg" "i-alo"
           python3 tests/native_packaging.py
           ls -lh dist/*.dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: ctdozlite-macos-dmg
+          name: i-alo-macos-dmg
           path: dist/*.dmg
   release:
     name: Publish GitHub Release
@@ -486,16 +486,16 @@ jobs:
           cat latest.json
       # Install instructions live in docs/CAI_DAT.md. The release body includes
       # concise Vietnamese highlights so the in-app GitHub Releases API updater
-      # renders exact bug fixes and feature updates directly inside ctdozlite.
+      # renders exact bug fixes and feature updates directly inside i-alo.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag_name }}
-          name: ctdozlite ${{ needs.prepare.outputs.tag_name }} — Khóa ứng dụng PIN4, Quản lý bộ nhớ, Windows Tray (#213), Media Sizing (#192), Thả tim nhanh & @Mention (#174)
+          name: i-alo ${{ needs.prepare.outputs.tag_name }} — Khóa ứng dụng PIN4, Quản lý bộ nhớ, Windows Tray (#213), Media Sizing (#192), Thả tim nhanh & @Mention (#174)
           files: release_assets/*
           generate_release_notes: true
           body: |
-            > **Hướng dẫn cài đặt:** [docs/CAI_DAT.md](https://github.com/ctdoteam1110/ctdozlite/blob/main/docs/CAI_DAT.md) · **Tính năng & giới hạn:** [docs/TINH_NANG.md](https://github.com/ctdoteam1110/ctdozlite/blob/main/docs/TINH_NANG.md) · **Trang chủ:** https://ctdozlite.ctdo.net/
+            > **Hướng dẫn cài đặt:** [docs/CAI_DAT.md](https://github.com/huaninstratech/i-alo/blob/main/docs/CAI_DAT.md) · **Tính năng & giới hạn:** [docs/TINH_NANG.md](https://github.com/huaninstratech/i-alo/blob/main/docs/TINH_NANG.md) · **Trang chủ:** https://ctdozlite.ctdo.net/
             >
             > Chọn đúng gói trong mục **Assets** bên dưới cho hệ điều hành của bạn (hỗ trợ Linux `.deb`/`.rpm`/`.AppImage`/`.tar.gz`, Windows `.exe`, và macOS `.dmg` cho cả **Apple Silicon M1/M2/M3/M4 `arm64`**, **Mac Intel `x86_64`** & **Universal**).
 

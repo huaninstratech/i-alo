@@ -31,10 +31,10 @@ use crate::session::Session;
 /// Expected MD5 digest of `Zalo-26.10.11/plugins/capture/ZaloCall.exe` (`CALL_NATIVE_HASH` in module `"ZQzv"`).
 pub const CALL_NATIVE_HASH: &str = "a2b920c00115ba11a7fcdcb642147e9c";
 
-/// Named Pipe where `ctdozlite` receives frames from `ZaloCall.exe`.
+/// Named Pipe where `i-alo` receives frames from `ZaloCall.exe`.
 pub const PIPE_ZCALL_RECV: &str = r"\\.\pipe\PipeZCallRecv";
 
-/// Named Pipe where `ctdozlite` sends frames to `ZaloCall.exe`.
+/// Named Pipe where `i-alo` sends frames to `ZaloCall.exe`.
 pub const PIPE_ZCALL_SEND: &str = r"\\.\pipe\PipeZCallSend";
 
 /// `callV2TransportAesKey = "yjAF9oqMWl6XfXYJn9mA7w=="` decoded to 16 raw bytes.

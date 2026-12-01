@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng ctdozlite
+# Hướng dẫn sử dụng i-alo
 
 Tài liệu tóm tắt các tùy chọn dòng lệnh, thao tác trên giao diện đồ họa (GUI) và bảng phím tắt của giao diện terminal (TUI).
 
@@ -8,20 +8,20 @@ Tài liệu tóm tắt các tùy chọn dòng lệnh, thao tác trên giao diệ
 
 | Tham số | Ý nghĩa | Ví dụ |
 |---|---|---|
-| `--data-dir <PATH>` | Chọn thư mục lưu phiên, cache, log và cơ sở dữ liệu; đường dẫn tương đối tính từ thư mục khởi chạy. | `ctdozlite --data-dir ./local-data --gui` |
-| `--profile <TÊN>` | Chạy hồ sơ dữ liệu riêng trong thư mục con `profiles/<tên>`. | `ctdozlite --profile work --gui` |
-| `--print-data-dir` | Chuẩn bị và in thư mục dữ liệu rồi thoát, không mở giao diện hay kết nối mạng. | `ctdozlite --print-data-dir` |
-| `--gui` | Chạy chế độ giao diện đồ họa (mặc định nếu không truyền tham số). | `ctdozlite --gui` |
-| `--tui` | Chạy chế độ giao diện dòng lệnh trong terminal. | `ctdozlite --tui` |
-| `--qr` | Yêu cầu tạo mã QR đăng nhập ngay khi khởi động TUI. | `ctdozlite --tui --qr` |
-| `--dev` | Bật thanh công cụ Dev Inspector để xem log mạng và payload giải mã. | `ctdozlite --gui --dev` |
-| `--api-port <PORT>` | Mở Local HTTP REST API trên `127.0.0.1:<PORT>` (hoặc biến môi trường `CTDOZLITE_API_PORT`). | `ctdozlite --gui --api-port 8765` |
-| `--mcp` | Chạy máy chủ Model Context Protocol (JSON-RPC 2.0 trên stdio). | `ctdozlite --mcp` |
-| `--logout` | Xóa phiên đăng nhập hiện tại (`session.json`) rồi thoát. | `ctdozlite --logout` |
-| `--phone <SỐ>` | Điền sẵn số điện thoại khi thử đăng nhập bằng mật khẩu. | `ctdozlite --tui --phone 0912345678` |
-| `--pass <MK>` | Điền sẵn mật khẩu. | `ctdozlite --tui --phone 0912345678 --pass ...` |
-| `--dump` | Lưu các gói phản hồi JSON ra thư mục `dump/` để phục vụ phân tích. | `ctdozlite --dump` |
-| `--version` / `-V` | In phiên bản rồi thoát mà không khởi tạo thư mục dữ liệu. | `ctdozlite --version` |
+| `--data-dir <PATH>` | Chọn thư mục lưu phiên, cache, log và cơ sở dữ liệu; đường dẫn tương đối tính từ thư mục khởi chạy. | `i-alo --data-dir ./local-data --gui` |
+| `--profile <TÊN>` | Chạy hồ sơ dữ liệu riêng trong thư mục con `profiles/<tên>`. | `i-alo --profile work --gui` |
+| `--print-data-dir` | Chuẩn bị và in thư mục dữ liệu rồi thoát, không mở giao diện hay kết nối mạng. | `i-alo --print-data-dir` |
+| `--gui` | Chạy chế độ giao diện đồ họa (mặc định nếu không truyền tham số). | `i-alo --gui` |
+| `--tui` | Chạy chế độ giao diện dòng lệnh trong terminal. | `i-alo --tui` |
+| `--qr` | Yêu cầu tạo mã QR đăng nhập ngay khi khởi động TUI. | `i-alo --tui --qr` |
+| `--dev` | Bật thanh công cụ Dev Inspector để xem log mạng và payload giải mã. | `i-alo --gui --dev` |
+| `--api-port <PORT>` | Mở Local HTTP REST API trên `127.0.0.1:<PORT>` (hoặc biến môi trường `I_ALO_API_PORT`). | `i-alo --gui --api-port 8765` |
+| `--mcp` | Chạy máy chủ Model Context Protocol (JSON-RPC 2.0 trên stdio). | `i-alo --mcp` |
+| `--logout` | Xóa phiên đăng nhập hiện tại (`session.json`) rồi thoát. | `i-alo --logout` |
+| `--phone <SỐ>` | Điền sẵn số điện thoại khi thử đăng nhập bằng mật khẩu. | `i-alo --tui --phone 0912345678` |
+| `--pass <MK>` | Điền sẵn mật khẩu. | `i-alo --tui --phone 0912345678 --pass ...` |
+| `--dump` | Lưu các gói phản hồi JSON ra thư mục `dump/` để phục vụ phân tích. | `i-alo --dump` |
+| `--version` / `-V` | In phiên bản rồi thoát mà không khởi tạo thư mục dữ liệu. | `i-alo --version` |
 
 ---
 
@@ -29,8 +29,8 @@ Thư mục dữ liệu mặc định (phiên đăng nhập, lịch sử tin nh�
 
 | Hệ điều hành | Thư mục mặc định |
 | :--- | :--- |
-| macOS | `~/Library/Application Support/ctdozlite` |
-| Linux | `$XDG_DATA_HOME/ctdozlite`, nếu không đặt thì `~/.local/share/ctdozlite` |
+| macOS | `~/Library/Application Support/i-alo` |
+| Linux | `$XDG_DATA_HOME/i-alo`, nếu không đặt thì `~/.local/share/i-alo` |
 | Windows | Thư mục làm việc hiện tại (như cũ) |
 
 Vì vậy mở app từ menu ứng dụng hay từ terminal ở bất kỳ thư mục nào đều dùng chung một bộ dữ liệu. `--profile <tên>` dùng thư mục con `profiles/<tên>`. `--data-dir` ghi đè mọi lựa chọn trên. Thư mục mặc định trên macOS/Linux và thư mục chỉ định bằng `--data-dir` có quyền `0700` trên Unix. Nếu thư mục không ghi được, chương trình báo lỗi trước khi mở dữ liệu.
@@ -42,7 +42,7 @@ Vì vậy mở app từ menu ứng dụng hay từ terminal ở bất kỳ thư 
 ## 2. Giao diện đồ họa (GUI)
 
 ### 2.1. Đăng nhập
-1. Chạy `./target/release/ctdozlite --gui`.
+1. Chạy `./target/release/i-alo --gui`.
 2. Mở ứng dụng Zalo trên điện thoại, quét mã QR hiển thị trên màn hình và bấm **Đăng nhập**.
 3. Sau khi xác nhận, phiên làm việc được lưu vào `session.json`. Ở những lần mở tiếp theo, ứng dụng tự nạp lại phiên này mà không cần quét lại mã QR.
 
@@ -77,7 +77,7 @@ Vì vậy mở app từ menu ứng dụng hay từ terminal ở bất kỳ thư 
 
 Khởi chạy:
 ```bash
-./target/release/ctdozlite --tui --qr
+./target/release/i-alo --tui --qr
 ```
 
 | Phím tắt | Chức năng |

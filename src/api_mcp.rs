@@ -130,7 +130,7 @@ pub async fn handle_mcp_request_bound(
             "result": {
                 "protocolVersion": "2024-11-05",
                 "serverInfo": {
-                    "name": "ctdozlite-mcp",
+                    "name": "i-alo-mcp",
                     "version": env!("CARGO_PKG_VERSION")
                 },
                 "capabilities": {
@@ -207,7 +207,7 @@ pub async fn handle_mcp_request_bound(
                 "tools": [
                     {
                         "name": "zalo_status",
-                        "description": "Kiểm tra trạng thái phiên đăng nhập ctdozlite và thống kê dữ liệu cục bộ",
+                        "description": "Kiểm tra trạng thái phiên đăng nhập i-alo và thống kê dữ liệu cục bộ",
                         "inputSchema": {
                             "type": "object",
                             "properties": {}
@@ -378,7 +378,7 @@ async fn execute_tool_call(
                 false,
                 json!({
                     "ok": true,
-                    "app": "ctdozlite",
+                    "app": "i-alo",
                     "version": env!("CARGO_PKG_VERSION"),
                     "logged_in": logged_in,
                     "uin": uin,
@@ -603,7 +603,7 @@ async fn execute_tool_call(
     }
 }
 
-/// Run the MCP JSON-RPC 2.0 server over `stdin`/`stdout` (`ctdozlite --mcp`).
+/// Run the MCP JSON-RPC 2.0 server over `stdin`/`stdout` (`i-alo --mcp`).
 pub async fn run_mcp_stdio_server(session: Arc<Mutex<Session>>, db_path: &str) -> Result<()> {
     run_mcp_stdio_server_bound(session, db_path, None).await
 }
@@ -839,7 +839,7 @@ pub async fn run_local_http_server(
 ) -> Result<()> {
     let bind_addr = format!("127.0.0.1:{port}");
     let listener = TcpListener::bind(&bind_addr).await?;
-    let expected_token = std::env::var("CTDOZLITE_API_TOKEN")
+    let expected_token = std::env::var("I_ALO_API_TOKEN")
         .ok()
         .filter(|s| !s.trim().is_empty());
 

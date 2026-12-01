@@ -5,7 +5,7 @@ Mọi thay đổi trước khi merge phải pass các kiểm tra tự động v�
 ## 1. Cổng tự động bắt buộc (Automated Gates)
 - [ ] `python scripts/check_invariants.py` — 0 vi phạm (`R1`..`R8`, không nới ratchet)
 - [ ] Không chèn module `#[cfg(test)]` hoặc mock data trong `src/` — mọi test đặt trong `tests/`
-- [ ] `cargo clippy --locked --lib --bin ctdozlite -j 1` — 0 lỗi (`[lints.clippy]` deny `dbg_macro`, `todo`, `unimplemented`)
+- [ ] `cargo clippy --locked --lib --bin i-alo -j 1` — 0 lỗi (`[lints.clippy]` deny `dbg_macro`, `todo`, `unimplemented`)
 - [ ] Chạy toàn bộ integration & lib test suites (`cargo test --locked -j 1`) — 0 thất bại
 
 ## 2. Đăng nhập, Session, App Lock & Đa tài khoản

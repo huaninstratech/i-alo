@@ -151,7 +151,7 @@ pub fn log_sync(msg: &str) {
     use std::io::Write;
     let candidates: [std::path::PathBuf; 2] = [
         std::path::PathBuf::from("sync_debug.log"),
-        std::env::temp_dir().join("ctdozlite_sync_debug.log"),
+        std::env::temp_dir().join("i-alo_sync_debug.log"),
     ];
     for path in &candidates {
         if path.metadata().map(|m| m.len()).unwrap_or(0) > 1_000_000 {

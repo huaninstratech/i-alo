@@ -1,11 +1,11 @@
-# ctdozlite
+# i-alo
 
 **[Tiếng Việt](../../README.md)** · **[English](README_EN.md)** · **[한국어](README_KO.md)** · **[日本語](README_JA.md)** · **[简体中文](README_ZH.md)**
 
 Electron이나 Chromium 없이 Rust(`eframe`/`egui` + `ratatui`)로 제작되어 Zalo Web/PC API 및 WebSocket과 직접 통신하는 순수 Rust 기반 Zalo 데스크톱 클라이언트입니다.
 
 - **프로젝트 공식 웹사이트 (다운로드):** [https://ctdozlite.ctdo.net/](https://ctdozlite.ctdo.net/)
-- **공식 릴리스 패키지:** [https://github.com/ctdoteam1110/ctdozlite/releases](https://github.com/ctdoteam1110/ctdozlite/releases)
+- **공식 릴리스 패키지:** [https://github.com/huaninstratech/i-alo/releases](https://github.com/huaninstratech/i-alo/releases)
 - **문서 및 문제 해결:** [기능 및 제한 사항](../TINH_NANG.md) · [알려진 문제](../DA_BIET.md) · [문제 해결 가이드](../KHAC_PHUC_SU_CO.md)
 
 ---
@@ -22,25 +22,25 @@ Electron이나 Chromium 없이 Rust(`eframe`/`egui` + `ratatui`)로 제작되어
 
 ## 📥 다운로드 및 설치
 
-[GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases)에서 사전 빌드된 바이너리를 다운로드할 수 있습니다:
+[GitHub Releases](https://github.com/huaninstratech/i-alo/releases)에서 사전 빌드된 바이너리를 다운로드할 수 있습니다:
 
 | 운영체제 | 패키지 형태 | 설치 방법 |
 | :--- | :--- | :--- |
-| **Windows** | `.exe` 설치 프로그램 / 포터블 `.zip` | 설치 파일 실행 또는 압축 해제 후 `ctdozlite.exe` 실행 |
-| **macOS** | Universal `.dmg` (Apple Silicon & Intel) | `.dmg` 마운트 후 `ctdozlite.app`을 `/Applications`로 드래그 |
+| **Windows** | `.exe` 설치 프로그램 / 포터블 `.zip` | 설치 파일 실행 또는 압축 해제 후 `i-alo.exe` 실행 |
+| **macOS** | Universal `.dmg` (Apple Silicon & Intel) | `.dmg` 마운트 후 `i-alo.app`을 `/Applications`로 드래그 |
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | 패키지 매니저로 설치하거나 `chmod +x` 실행 권한 부여 후 직접 실행 |
 
 ### CLI 명령어 옵션
 
 | 옵션 | 설명 | 실행 예시 |
 | :--- | :--- | :--- |
-| `--data-dir <PATH>` | 세션, 데이터베이스, 캐시, 로그 저장 경로 직접 지정 | `ctdozlite --data-dir ./my-data --gui` |
-| `--print-data-dir` | 사용 중인 데이터 디렉터리 경로 출력 후 즉시 종료 | `ctdozlite --print-data-dir` |
-| `--gui` | 그래픽 사용자 인터페이스(GUI) 모드로 실행 (기본값) | `ctdozlite --gui` |
-| `--tui` | 터미널 콘솔(TUI) 모드로 실행 | `ctdozlite --tui` |
-| `--qr` | TUI 모드 시작 즉시 로그인 QR 코드 생성 요청 | `ctdozlite --tui --qr` |
-| `--logout` | 저장된 세션 로그아웃 및 삭제 후 종료 | `ctdozlite --logout` |
-| `--version` / `-V` | 버전 정보 출력 후 즉시 종료 (데이터 폴더 미생성) | `ctdozlite --version` |
+| `--data-dir <PATH>` | 세션, 데이터베이스, 캐시, 로그 저장 경로 직접 지정 | `i-alo --data-dir ./my-data --gui` |
+| `--print-data-dir` | 사용 중인 데이터 디렉터리 경로 출력 후 즉시 종료 | `i-alo --print-data-dir` |
+| `--gui` | 그래픽 사용자 인터페이스(GUI) 모드로 실행 (기본값) | `i-alo --gui` |
+| `--tui` | 터미널 콘솔(TUI) 모드로 실행 | `i-alo --tui` |
+| `--qr` | TUI 모드 시작 즉시 로그인 QR 코드 생성 요청 | `i-alo --tui --qr` |
+| `--logout` | 저장된 세션 로그아웃 및 삭제 후 종료 | `i-alo --logout` |
+| `--version` / `-V` | 버전 정보 출력 후 즉시 종료 (데이터 폴더 미생성) | `i-alo --version` |
 
 ---
 
@@ -54,14 +54,14 @@ Electron이나 Chromium 없이 Rust(`eframe`/`egui` + `ratatui`)로 제작되어
 
 ```bash
 # 리포지토리 클론
-git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+git clone https://github.com/huaninstratech/i-alo.git
+cd i-alo
 
 # 릴리스 바이너리 빌드
 cargo build --release
 
 # GUI 실행
-./target/release/ctdozlite --gui
+./target/release/i-alo --gui
 ```
 
 ---
@@ -87,7 +87,7 @@ cargo build --release
 
 ## 🙏 감사의 말
 
-`ctdozlite`는 베트남 수천만 사용자에게 서비스를 제공하는 뛰어난 메신저 플랫폼을 만든 **VNG Corporation**과 **Zalo** 개발팀에게 깊은 감사를 표합니다.
+`i-alo`는 베트남 수천만 사용자에게 서비스를 제공하는 뛰어난 메신저 플랫폼을 만든 **VNG Corporation**과 **Zalo** 개발팀에게 깊은 감사를 표합니다.
 
 ### 프로젝트 목적
 

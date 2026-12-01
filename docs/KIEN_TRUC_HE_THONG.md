@@ -1,6 +1,6 @@
-# Kiến trúc hệ thống ctdozlite
+# Kiến trúc hệ thống i-alo
 
-Tài liệu mô tả cách phân tách luồng xử lý, 13 module giao diện `src/gui/`, cơ chế lưu trữ 3 tầng và các cổng chất lượng tự động của `ctdozlite` (`v0.1.4`).
+Tài liệu mô tả cách phân tách luồng xử lý, 13 module giao diện `src/gui/`, cơ chế lưu trữ 3 tầng và các cổng chất lượng tự động của `i-alo` (`v0.1.4`).
 
 ---
 

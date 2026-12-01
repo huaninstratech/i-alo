@@ -5,7 +5,7 @@
 //! runtime). This host re-implements the glue's semantics in Rust:
 //!
 //! - [`find_wasm_path`]: same locate order as `scripts/sync_v2_helper.js`
-//!   (`CTDOZLITE_ZPROTO_WASM` override → installed Zalo PC → `scripts/assets`);
+//!   (`I_ALO_ZPROTO_WASM` override → installed Zalo PC → `scripts/assets`);
 //!   [`ZprotoHost::load`] then falls back to the copy packed inside Zalo PC's
 //!   `app.asar` (Windows 26.11+ no longer unpacks it).
 //!   The WASM blob is NEVER committed to the repo.
@@ -39,12 +39,12 @@ use wasmtime::{Caller, Engine, Extern, Func, Instance, Linker, Memory, Module, S
 pub const WASM_DATA_SUBDIR: &str = "zproto";
 
 /// Locate `libzproto_wasm_bg.*.wasm` without bundling it in the repo.
-/// Search order: `CTDOZLITE_ZPROTO_WASM` absolute path, installed Zalo PC,
+/// Search order: `I_ALO_ZPROTO_WASM` absolute path, installed Zalo PC,
 /// own app bundle `Contents/Resources`, dev copy under `scripts/assets`.
 /// Returns `None` when not found (callers turn this into a clear error
 /// telling the user to install Zalo PC or set the env var).
 pub fn find_wasm_path() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("CTDOZLITE_ZPROTO_WASM") {
+    if let Ok(p) = std::env::var("I_ALO_ZPROTO_WASM") {
         let p = PathBuf::from(p);
         if p.is_file() {
             return Some(p);
@@ -54,7 +54,7 @@ pub fn find_wasm_path() -> Option<PathBuf> {
     // Chính app bundle của mình: Contents/Resources/*.wasm (copy lúc cài đặt,
     // không commit vào repo theo chính sách HistoryCodec).
     if let Ok(exe) = std::env::current_exe() {
-        // .../ctdozlite.app/Contents/MacOS/ctdozlite → .../Contents/Resources
+        // .../i-alo.app/Contents/MacOS/i-alo → .../Contents/Resources
         if let Some(macos) = exe.parent() {
             if let Some(contents) = macos.parent() {
                 roots.push(contents.join("Resources"));
@@ -84,7 +84,7 @@ pub fn find_wasm_path() -> Option<PathBuf> {
     // checkout, so the relative `scripts/assets` below no longer finds the dev copy.
     roots.push(PathBuf::from(WASM_DATA_SUBDIR));
     #[cfg(target_os = "linux")]
-    roots.push(PathBuf::from("/usr/share/ctdozlite"));
+    roots.push(PathBuf::from("/usr/share/i-alo"));
     roots.push(PathBuf::from("scripts/assets"));
     if let Ok(exe) = std::env::current_exe() {
         let mut d = exe.parent();
@@ -813,7 +813,7 @@ impl ZprotoHost {
             .unwrap_or_else(|_| WASM_DATA_SUBDIR.to_string());
         Err(anyhow!(
             "Không tìm thấy Zalo PC trên máy này (cần file libzproto_wasm_bg.*.wasm của Zalo PC). \
-             Cài Zalo PC, chép file WASM vào {data_hint}, hoặc đặt CTDOZLITE_ZPROTO_WASM trỏ tới file WASM."
+             Cài Zalo PC, chép file WASM vào {data_hint}, hoặc đặt I_ALO_ZPROTO_WASM trỏ tới file WASM."
         ))
     }
 

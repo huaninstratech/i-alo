@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-REPO="${REPO:-ctdoteam1110/ctdozlite}"
+REPO="${REPO:-huaninstratech/i-alo}"
 OUT="${1:-docs/DA_BIET.md}"
 API="https://api.github.com/repos/${REPO}/issues?state=open&per_page=100&sort=created&direction=desc"
 

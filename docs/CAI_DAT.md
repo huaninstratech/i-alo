@@ -1,4 +1,4 @@
-# Hướng dẫn cài đặt ctdozlite
+# Hướng dẫn cài đặt i-alo
 
 Tải bản mới nhất tại **[GitHub Releases](https://github.com/huaninstratech/i-alo/releases)**. Mỗi bản phát hành đính kèm đầy đủ gói cho Linux, Windows và macOS; tên file chứa số phiên bản (dạng `x.y.z`).
 
@@ -18,52 +18,52 @@ Binary Linux được liên kết tĩnh `libopus`, `sqlite3` và `rustls`, hỗ 
 
 ### Debian / Ubuntu / Linux Mint / Kali / Pop!_OS / Zorin (glibc 2.35+)
 
-Tải `ctdozlite_<version>_amd64.deb`:
+Tải `i-alo_<version>_amd64.deb`:
 
 ```bash
-sudo apt install ./ctdozlite_<version>_amd64.deb
+sudo apt install ./i-alo_<version>_amd64.deb
 ```
 
 ### Debian 11 / Ubuntu 20.04 / Linux Mint 20 (glibc 2.31+)
 
-Tải `ctdozlite_<version>_legacy_glibc2.31_amd64.deb`:
+Tải `i-alo_<version>_legacy_glibc2.31_amd64.deb`:
 
 ```bash
-sudo apt install ./ctdozlite_<version>_legacy_glibc2.31_amd64.deb
+sudo apt install ./i-alo_<version>_legacy_glibc2.31_amd64.deb
 ```
 
 ### Fedora / RHEL / Rocky Linux / AlmaLinux / CentOS Stream / openSUSE
 
-Tải `ctdozlite-<version>-1.x86_64.rpm`:
+Tải `i-alo-<version>-1.x86_64.rpm`:
 
 ```bash
-sudo dnf install ./ctdozlite-<version>-1.x86_64.rpm
+sudo dnf install ./i-alo-<version>-1.x86_64.rpm
 ```
 
 Trên hệ dùng `yum` hoặc `zypper`, thay `dnf` bằng trình quản lý gói tương ứng.
 
 ### AppImage (chạy ngay, không cần quyền root)
 
-Tải `ctdozlite-<version>-x86_64.AppImage`:
+Tải `i-alo-<version>-x86_64.AppImage`:
 
 ```bash
-chmod +x ctdozlite-<version>-x86_64.AppImage
-./ctdozlite-<version>-x86_64.AppImage
+chmod +x i-alo-<version>-x86_64.AppImage
+./i-alo-<version>-x86_64.AppImage
 ```
 
 Nếu hệ thống thiếu FUSE 2, chạy trực tiếp không cần mount:
 
 ```bash
-./ctdozlite-<version>-x86_64.AppImage --appimage-extract-and-run
+./i-alo-<version>-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### Arch Linux / Manjaro / EndeavourOS / Gentoo / Void / NixOS / distro khác (`.tar.gz`)
 
-Tải `ctdozlite-<version>-linux-x86_64.tar.gz` (hoặc bản `-legacy-glibc2.31` cho máy cũ):
+Tải `i-alo-<version>-linux-x86_64.tar.gz` (hoặc bản `-legacy-glibc2.31` cho máy cũ):
 
 ```bash
-tar -xzf ctdozlite-<version>-linux-x86_64.tar.gz
-cd ctdozlite-<version>-linux-x86_64
+tar -xzf i-alo-<version>-linux-x86_64.tar.gz
+cd i-alo-<version>-linux-x86_64
 ./install.sh
 ```
 
@@ -71,11 +71,11 @@ Gói `.tar.gz` kèm sẵn `install.sh` và `uninstall.sh`.
 
 ## Windows (x64)
 
-- **Bộ cài đặt:** `ctdozlite-<version>-setup-windows-x86_64.exe` — chạy và làm theo hướng dẫn.
-- **Bản chạy ngay (Portable):** `ctdozlite-<version>-portable-windows-x86_64.exe` hoặc gói nén `ctdozlite-<version>-portable-windows-x86_64.zip` — không cần cài đặt.
+- **Bộ cài đặt:** `i-alo-<version>-setup-windows-x86_64.exe` — chạy và làm theo hướng dẫn.
+- **Bản chạy ngay (Portable):** `i-alo-<version>-portable-windows-x86_64.exe` hoặc gói nén `i-alo-<version>-portable-windows-x86_64.zip` — không cần cài đặt.
 
 Nếu Windows SmartScreen hoặc Microsoft Defender cảnh báo ứng dụng mã nguồn mở chưa mua chứng chỉ EV Code Signing thương mại:
-1. Đối chiếu mã băm SHA-256 của file tải về với `SHA256SUMS.txt` trên trang GitHub Releases (`Get-FileHash .\ctdozlite-<version>-setup-windows-x86_64.exe -Algorithm SHA256`).
+1. Đối chiếu mã băm SHA-256 của file tải về với `SHA256SUMS.txt` trên trang GitHub Releases (`Get-FileHash .\i-alo-<version>-setup-windows-x86_64.exe -Algorithm SHA256`).
 2. Chọn **More info → Run anyway** (hoặc dùng bản `portable-windows-x86_64.exe` / `.zip`). Từ bản `v0.1.0`, bộ cài Inno Setup đã chuyển sang chuẩn nén `zip/9` không đóng khối đặc (`SolidCompression=no`), nhúng đầy đủ `VS_VERSIONINFO` + `RT_MANIFEST` (`asInvoker`) và giữ bảng ký hiệu PE để tránh cảnh báo nhầm (false positive) của bộ máy học Microsoft Defender (#58).
 
 ## Cập nhật
@@ -84,7 +84,7 @@ App chỉ nhận cập nhật từ **[huaninstratech/i-alo](https://github.com/h
 
 - App kiểm tra lúc khởi động và sau đó mỗi 30 phút. Có bản mới thì hiện hộp thoại **Có bản cập nhật mới** kèm nút **⬇ Cập nhật ngay**.
 - App chỉ cài khi bản phát hành công bố mã SHA-256 của tệp (`latest.json` hoặc `SHA256SUMS.txt`) và mã băm khớp với tệp tải về.
-- Kiểm tra từ dòng lệnh: `ctdozlite --check-update`.
+- Kiểm tra từ dòng lệnh: `i-alo --check-update`.
 
 Phát hành một bản mới trên `huaninstratech/i-alo` (GitHub Actions trên repo này đang tắt):
 
@@ -93,27 +93,27 @@ Phát hành một bản mới trên `huaninstratech/i-alo` (GitHub Actions trên
 
 ## macOS (Apple Silicon M1/M2/M3/M4 & Intel)
 
-- **Mac Apple Silicon (Chip M1 / M2 / M3 / M4 — ARM64):** Tải `ctdozlite-<version>-macos-arm64.dmg`.
-- **Mac Intel (`x86_64`):** Tải `ctdozlite-<version>-macos-x86_64.dmg`.
-- **Bản Universal (chạy chung cho cả chip M & Intel):** Tải `ctdozlite-<version>-macos.dmg`.
+- **Mac Apple Silicon (Chip M1 / M2 / M3 / M4 — ARM64):** Tải `i-alo-<version>-macos-arm64.dmg`.
+- **Mac Intel (`x86_64`):** Tải `i-alo-<version>-macos-x86_64.dmg`.
+- **Bản Universal (chạy chung cho cả chip M & Intel):** Tải `i-alo-<version>-macos.dmg`.
 
-Mở file `.dmg` vừa tải và kéo `ctdozlite.app` vào `/Applications`.
+Mở file `.dmg` vừa tải và kéo `i-alo.app` vào `/Applications`.
 
 Nếu macOS chặn ứng dụng chưa ký Apple Developer ID trả phí, bấm chuột phải vào app và chọn **Open**, hoặc chạy:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/ctdozlite.app
+xattr -dr com.apple.quarantine /Applications/i-alo.app
 ```
 ## Gỡ cài đặt
 
 | Nền tảng | Cách gỡ |
 |---|---|
-| Debian / Ubuntu (`.deb`) | `sudo apt remove ctdozlite` |
-| Fedora / RHEL (`.rpm`) | `sudo dnf remove ctdozlite` |
+| Debian / Ubuntu (`.deb`) | `sudo apt remove i-alo` |
+| Fedora / RHEL (`.rpm`) | `sudo dnf remove i-alo` |
 | `.tar.gz` | Chạy `./uninstall.sh` trong thư mục đã giải nén |
 | AppImage | Xoá file `.AppImage` |
 | Windows | Gỡ trong **Settings → Apps**, hoặc xoá file portable |
-| macOS | Xoá `ctdozlite.app` khỏi `/Applications` |
+| macOS | Xoá `i-alo.app` khỏi `/Applications` |
 
 ## Tự biên dịch & đóng gói cục bộ từ mã nguồn
 

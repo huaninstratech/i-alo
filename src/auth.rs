@@ -1,7 +1,7 @@
-//! API key storage for LLM providers (ctdozlite's own auth, NOT opencode's).
+//! API key storage for LLM providers (i-alo's own auth, NOT opencode's).
 //!
 //! Priority: env (`CTDOZ_API_KEY` / per-vendor `<NAME>_API_KEY`) → OS keychain
-//! (`ctdozlite/llm-api-key`) → settings field. Never reads another app's auth files.
+//! (`i-alo/llm-api-key`) → settings field. Never reads another app's auth files.
 //!
 //! Commands (via `zlite --auth ...`):
 //! - `status` [provider] : where the key would come from (value masked).
@@ -12,7 +12,7 @@
 use anyhow::Context;
 use anyhow::Result;
 
-pub const SERVICE: &str = "ctdozlite";
+pub const SERVICE: &str = "i-alo";
 pub const ACCOUNT: &str = "llm-api-key";
 
 /// Where the effective key came from (value never logged).
@@ -58,7 +58,7 @@ pub fn resolve_key(settings_key: &str) -> (String, KeySource) {
 pub fn describe_source(s: KeySource) -> &'static str {
     match s {
         KeySource::Env => "env",
-        KeySource::Keychain => "OS keychain (ctdozlite/llm-api-key)",
+        KeySource::Keychain => "OS keychain (i-alo/llm-api-key)",
         KeySource::Settings => "app_settings.json (khuyên dời sang keychain)",
         KeySource::None => "chưa có",
     }

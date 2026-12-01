@@ -94,7 +94,7 @@ fn test_forward_empty_search_state() {
         },
         Thread {
             id: "t2".into(),
-            name: "Nhóm Dự Án Ctdozlite".into(),
+            name: "Nhóm Dự Án I-alo".into(),
             is_group: true,
             ..Default::default()
         },
