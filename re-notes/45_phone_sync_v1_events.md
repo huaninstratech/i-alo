@@ -64,21 +64,49 @@ event" and ignored.
 ## i-alo change
 
 - `history_sync::set_v1_sync_identity` records `(pc_name, public_key)` when
-  `pull_mobile_msg` is sent. It is cleared when the request fails, on account switch, and
-  once a backup is accepted, like Zalo PC moving to `SUCCESS`.
-- `chat::v1_event_is_ours` applies the matching rules to `transfer_msg` / `syncmsgmb`
-  events. `transfer_sync2` (V2, iOS) is unchanged.
+  `pull_mobile_msg` is sent. It is cleared in these cases:
+  - **when a sync run starts**, and again when its phone phase ends;
+  - when the request fails;
+  - on account switch;
+  - once a backup is accepted (like Zalo PC moving to `SUCCESS`).
+- `chat::v1_event_is_ours` applies the matching rules to `transfer_msg` / `syncmsgmb` events.
+  `transfer_sync2` (V2, iOS) is unchanged.
 - V1 `transfer_error` maps as follows:
   - `status` 2 → `SyncV2MobileIdle`;
   - `status` 1 → `MobileActive`;
   - `error_code` 0 → nothing;
   - otherwise → `SyncV2Error` with that code.
-- The log line now records `status` and `error_code`, and the outcome of the backup import.
+- `sync_debug.log` records:
+  - `status` and `error_code` of each event;
+  - the import counts (files, matched conversations, rows read, new rows);
+  - the `delete_snapshot_mobile_msg` result.
 
-Tests: `tests/protocol_phone_sync_v1.rs`. Frames there are built from the field names above, not
-captured from a real phone.
+## Verification with a real Android phone (2026-12-01, i-alo test build)
 
-## Still unverified
+The log was read from the real `%LOCALAPPDATA%\i-alo\sync_debug.log`.
 
-The real phone's `transfer_error` values (`status`, `error_code`) were not captured: the old
-parser did not log them. The next real sync writes them to `sync_debug.log`.
+> **Caution:** a process started from the Claude desktop app's shell runs inside its MSIX
+> package and sees a virtualized AppData. Read logs from a process started by `explorer.exe`.
+
+1. **First sync:** `pull_mobile_msg` → `user_confirm` → `syncmsg_info` 1–2 s later →
+   `V1 nhập gói …: 1788 tin`.
+2. **Replays:** at every login, and 2–3 s after `cmd 590` of every new sync, Zalo re-sent the
+   previous session's events with the same `public_key` and `pc_name`:
+   - `user_confirm`;
+   - `syncmsg_info` with the old, expired URL;
+   - `transfer_error error_code=0`;
+   - `transfer_error error_code=-1`.
+
+   A request left over from the previous run accepted them. The result was `HTTP 400` on the
+   old URL, and "Điện thoại báo sao lưu tin nhắn thất bại" from the `-1`. Clearing the request
+   when a run starts fixed it: the replays arrive during the 5.5 s V2 probe, before
+   `pull_mobile_msg`.
+3. **Later sync:** `V1 gói: 26 tệp trong mục lục, 26 tệp tách được, 26 khớp hội thoại, 1792 tin
+   đọc, 0 tin mới`. The account database already held 1793 messages, so every message was
+   already there.
+4. **Fields seen:**
+   - The real `transfer_error` events carried `error_code` 0 or -1 and no `status`.
+   - No control event carried a `ts` field, so stale events cannot be filtered by age.
+
+The phone shows its "preparing" step and then finishes. The upload of an ~1800-message backup
+takes about a second, so the upload step is hardly visible.

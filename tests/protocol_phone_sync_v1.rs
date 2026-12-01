@@ -192,3 +192,17 @@ fn process_wide_identity_gates_v1_events() {
     set_v1_sync_identity(None);
     assert!(extract_mobile_sync_controls(&frame).is_empty());
 }
+
+#[test]
+fn a_leftover_request_is_cleared_before_the_next_sync_replays_arrive() {
+    // Zalo replays the previous session's events (same key, same pc_name) when a new sync
+    // starts. The run clears the request first, so they are ignored until pull_mobile_msg
+    // is sent again (re-notes/45, real log 2026-12-01 16:55).
+    let replayed_failure = v1(
+        "transfer_error",
+        json!({"pc_name": PC, "public_key": OUR_KEY, "error_code": -1}),
+    );
+    set_v1_sync_identity(Some((PC.to_string(), OUR_KEY.to_string())));
+    set_v1_sync_identity(None);
+    assert!(extract_mobile_sync_controls(&replayed_failure).is_empty());
+}
