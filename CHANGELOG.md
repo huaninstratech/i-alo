@@ -11,6 +11,7 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
   - Giới hạn nay là 8000 cho tách việc và 4000 cho tóm tắt. Nếu vẫn hết, app báo "AI dùng hết giới hạn token" thay vì "không đọc được JSON".
 - **Bản tóm tắt AI hiện ký hiệu Markdown** (`**`, `#`): nay được bỏ đi, chỉ còn chữ thường.
 - Cài đặt chung ghi "Khởi động i-alo khi mở máy" (trước đây ghi nhầm "Zalo").
+- Trang Công việc không còn giữ dòng "AI lỗi …" của lượt trước sau khi một lượt sau đã thành công.
 
 ## [0.1.9] - 2026-12-01
 

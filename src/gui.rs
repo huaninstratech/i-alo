@@ -901,7 +901,8 @@ pub enum GuiEvent {
         label: String,
         confidence: f64,
     },
-    /// Vietnamese status of the AI scheduler (configuration or provider problems).
+    /// Vietnamese status of the AI scheduler (configuration or provider problems); an empty
+    /// string clears an earlier error once a later run succeeds.
     AiStatus(String),
     /// Cloud settings as stored, whether a secret key is stored, and the save outcome.
     CloudConfigLoaded {
@@ -5677,10 +5678,14 @@ impl ZaloGuiApp {
                     self.cloud_test = Some(steps);
                 }
                 GuiEvent::AiStatus(status) => {
-                    if self.ai_status_line.as_deref() != Some(status.as_str()) {
-                        self.show_toast(status.clone());
+                    if status.is_empty() {
+                        self.ai_status_line = None;
+                    } else {
+                        if self.ai_status_line.as_deref() != Some(status.as_str()) {
+                            self.show_toast(status.clone());
+                        }
+                        self.ai_status_line = Some(status);
                     }
-                    self.ai_status_line = Some(status);
                 }
                 GuiEvent::UpdateCheckFinished { result, silent } => {
                     self.update_checking = false;

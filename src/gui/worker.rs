@@ -6274,6 +6274,8 @@ async fn run_ai_tick(gui_tx: &GuiTx, forced: Option<String>) {
             let _ = gui_tx.send(GuiEvent::AiStatus(
                 "AI đã đọc xong, không có việc mới".to_string(),
             ));
+        } else if outcome.tasks_changed {
+            let _ = gui_tx.send(GuiEvent::AiStatus(String::new()));
         }
     }
     if changed || is_forced {
