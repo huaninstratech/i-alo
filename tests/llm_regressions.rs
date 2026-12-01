@@ -126,6 +126,22 @@ fn reply_parser_reads_content_model_and_usage() {
         parse_chat_reply(&serde_json::json!({"choices": []})),
         Err(LlmError::InvalidResponse(_))
     ));
+    assert!(!reply.ran_out_of_tokens());
+}
+
+#[test]
+fn reply_parser_flags_a_reasoning_model_that_ran_out_of_tokens() {
+    let body = serde_json::json!({
+        "model": "deepseek-v4.1-flash",
+        "choices": [{
+            "finish_reason": "length",
+            "message": {"role": "assistant", "content": "", "reasoning_content": "We need..."}
+        }],
+        "usage": {"prompt_tokens": 799, "completion_tokens": 2000}
+    });
+    let reply = parse_chat_reply(&body).unwrap();
+    assert_eq!(reply.finish_reason.as_deref(), Some("length"));
+    assert!(reply.ran_out_of_tokens());
 }
 
 #[test]

@@ -501,6 +501,19 @@ fn summary_text_is_cleaned_and_capped() {
         "Chủ đề chính:\n- Báo giá"
     );
     assert_eq!(clean_summary("  Không có gì  "), "Không có gì");
+    // DeepSeek answers in Markdown even when asked for plain text (seen on 2026-12-01).
+    assert_eq!(
+        clean_summary(
+            "**Chủ đề chính**
+- **Anh Thịnh**: kiểm tra
+## Việc cần làm
+* Gửi __BOM__"
+        ),
+        "Chủ đề chính
+- Anh Thịnh: kiểm tra
+Việc cần làm
+- Gửi BOM"
+    );
     let long = "a".repeat(5000);
     assert_eq!(clean_summary(&long).chars().count(), 4001);
 }
@@ -699,6 +712,48 @@ fn summary_reads_recent_messages_records_a_run_and_respects_the_hourly_limit() {
     assert_eq!(
         listener.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn summary_reports_when_a_reasoning_model_runs_out_of_tokens() {
+    if zalo_rust::llm::llm_env("BASE_URL").is_some() {
+        return;
+    }
+    std::env::set_var("CTDOZ_API_KEY", "sk-test-tick");
+    let (dir, db) = summary_db("tokens");
+    {
+        let st = MessageStore::open(&db).unwrap();
+        set_thread_enabled(st.connection(), "g1", true, "127.0.0.1", 0, NOW).unwrap();
+    }
+    let body: &'static str = Box::leak(
+        serde_json::json!({
+            "model": "deepseek-v4.1-flash",
+            "choices": [{
+                "finish_reason": "length",
+                "message": {"content": "", "reasoning_content": "We need answer..."}
+            }],
+        })
+        .to_string()
+        .into_boxed_str(),
+    );
+    let (base, server) = one_shot_server(body);
+    let err = block_on(summarize_thread(
+        db.clone(),
+        summary_cfg(base, 30),
+        "g1".into(),
+        NOW,
+    ))
+    .unwrap_err();
+    let request = server.join().unwrap();
+    assert!(err.contains("giới hạn token"), "{err}");
+    assert!(
+        request.contains(&format!(
+            "\"max_tokens\":{}",
+            zalo_rust::ai_tasks::SUMMARY_MAX_TOKENS
+        )),
+        "the summary asks for the larger budget"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

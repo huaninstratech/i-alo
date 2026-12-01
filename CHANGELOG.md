@@ -5,6 +5,13 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Fixed (Sửa lỗi)
+- **AI tách công việc báo "Phản hồi AI không hợp lệ: không đọc được JSON"** khi dùng DeepSeek V4.1 Flash:
+  - Đây là model suy luận: phần suy nghĩ ẩn tính chung vào `max_tokens`. Với giới hạn 2000, đôi khi model dùng hết vào suy nghĩ và không trả lời gì.
+  - Giới hạn nay là 8000 cho tách việc và 4000 cho tóm tắt. Nếu vẫn hết, app báo "AI dùng hết giới hạn token" thay vì "không đọc được JSON".
+- **Bản tóm tắt AI hiện ký hiệu Markdown** (`**`, `#`): nay được bỏ đi, chỉ còn chữ thường.
+- Cài đặt chung ghi "Khởi động i-alo khi mở máy" (trước đây ghi nhầm "Zalo").
+
 ## [0.1.9] - 2026-12-01
 
 ### Changed (Thay đổi)

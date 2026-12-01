@@ -51,6 +51,11 @@ pub const MAX_OPEN_TASKS_IN_PROMPT: usize = 20;
 pub const MIN_CONFIDENCE: f64 = 0.4;
 /// Thread label suggestions at or above this confidence may be applied automatically.
 pub const AUTO_LABEL_CONFIDENCE: f64 = 0.75;
+/// Completion budget for task extraction. Reasoning models count hidden reasoning against
+/// `max_tokens`; with 2000, DeepSeek V4.1 Flash sometimes used it all and answered nothing.
+pub const TASK_MAX_TOKENS: u32 = 8000;
+/// Completion budget for a summary, for the same reason as [`TASK_MAX_TOKENS`].
+pub const SUMMARY_MAX_TOKENS: u32 = 4000;
 /// Recent messages analysed when the user opts in with "phân tích tin gần đây".
 pub const RECENT_ON_ENABLE: usize = 30;
 
@@ -1278,7 +1283,7 @@ async fn ask_model(
 ) -> Result<(AiOutput, Option<u64>, Option<u64>), (LlmError, bool)> {
     let opts = |json_mode: bool| ChatOpts {
         json_mode,
-        max_tokens: Some(2000),
+        max_tokens: Some(TASK_MAX_TOKENS),
         temperature: Some(0.1),
         timeout: std::time::Duration::from_secs(120),
         session_id: Some(session_id.to_string()),
@@ -1304,9 +1309,17 @@ async fn ask_model(
     reply = crate::llm::chat(ep, &msgs, opts(json_mode))
         .await
         .map_err(|e| (e, false))?;
+    let ran_out = reply.ran_out_of_tokens();
     parse_and_validate(&reply.content, &prompt.refs, now_ms)
         .map(|out| (out, reply.prompt_tokens, reply.completion_tokens))
-        .map_err(|_| (LlmError::InvalidResponse("không đọc được JSON"), true))
+        .map_err(|_| {
+            let reason = if ran_out {
+                "AI dùng hết giới hạn token khi đang suy luận"
+            } else {
+                "không đọc được JSON"
+            };
+            (LlmError::InvalidResponse(reason), true)
+        })
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
@@ -1380,7 +1393,9 @@ pub fn build_summary_payload(
     .to_string()
 }
 
-/// Model answer without `<think>` blocks or code fences, capped at 4000 characters.
+/// Model answer without `<think>` blocks, code fences or Markdown marks (`**`, `__`,
+/// `#` headings, `*` bullets), capped at 4000 characters. The window shows plain text, and
+/// models answer in Markdown even when asked not to.
 pub fn clean_summary(raw: &str) -> String {
     let body = match raw.rfind("</think>") {
         Some(i) => &raw[i + "</think>".len()..],
@@ -1392,7 +1407,23 @@ pub fn clean_summary(raw: &str) -> String {
         .trim_start_matches("```")
         .trim_end_matches("```")
         .trim();
-    clip(text, 4000)
+    let plain: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let line = line.replace("**", "").replace("__", "");
+            let indent = line.len() - line.trim_start().len();
+            let rest = line.trim_start();
+            let rest = if rest.starts_with('#') {
+                rest.trim_start_matches('#').trim_start().to_string()
+            } else if let Some(item) = rest.strip_prefix("* ") {
+                format!("- {item}")
+            } else {
+                rest.to_string()
+            };
+            format!("{}{rest}", &line[..indent])
+        })
+        .collect();
+    clip(plain.join("\n").trim(), 4000)
 }
 
 /// Group note with a dated AI summary appended below the existing text.
@@ -1461,7 +1492,7 @@ pub async fn summarize_thread(
     }
     let payload = build_summary_payload(&name, is_group, &msgs, now_ms);
     let opts = ChatOpts {
-        max_tokens: Some(1200),
+        max_tokens: Some(SUMMARY_MAX_TOKENS),
         temperature: Some(0.2),
         session_id: Some(session_id_for(&thread_id)),
         ..ChatOpts::default()
@@ -1507,6 +1538,9 @@ pub async fn summarize_thread(
     }
     let reply = result.map_err(|e| e.to_string())?;
     let text = clean_summary(&reply.content);
+    if reply.ran_out_of_tokens() {
+        return Err("AI dùng hết giới hạn token trước khi viết xong tóm tắt, thử lại sau".into());
+    }
     if text.is_empty() {
         return Err("AI không trả về nội dung tóm tắt".into());
     }
