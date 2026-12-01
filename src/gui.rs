@@ -891,6 +891,8 @@ pub enum GuiEvent {
     },
     /// AI reading state of every thread of the active account.
     AiThreadStates(Vec<crate::ai_tasks::ThreadState>),
+    /// Customer tag of every tagged conversation, as `(thread_id, tag)`.
+    AiThreadTags(Vec<(String, String)>),
     /// Current AI task list of the active account.
     AiTasksLoaded(Vec<crate::ai_tasks::AiTaskRow>),
     /// AI tasks that just came due.
@@ -1985,6 +1987,14 @@ pub struct ZaloGuiApp {
     ai_consent: Option<tasks_panel::AiConsentDraft>,
     /// Open AI summary window.
     ai_summary: Option<tasks_panel::AiSummaryView>,
+    /// Customer tag per conversation (`thread_id` → tag) for the Công việc tab.
+    ai_thread_tags: HashMap<String, String>,
+    /// Sidebar selection of the Công việc tab.
+    ai_tasks_scope: tasks_panel::TaskScope,
+    /// The "Bỏ qua" Kanban column is expanded.
+    ai_tasks_show_dismissed: bool,
+    /// Open "tag khách hàng" dialog.
+    ai_tag_draft: Option<tasks_panel::AiTagDraft>,
     ai_status_line: Option<String>,
     /// `ai_tasks_seen_at_ms` before the page was opened, for the "Mới" markers.
     ai_tasks_prev_seen_ms: i64,
@@ -2436,6 +2446,10 @@ impl ZaloGuiApp {
             ai_tasks_filter: tasks_panel::TasksFilter::default(),
             ai_consent: None,
             ai_summary: None,
+            ai_thread_tags: HashMap::new(),
+            ai_tasks_scope: tasks_panel::TaskScope::default(),
+            ai_tasks_show_dismissed: false,
+            ai_tag_draft: None,
             ai_status_line: None,
             ai_tasks_prev_seen_ms: 0,
             cloud_cfg: crate::cloud::config::CloudConfig::default(),
@@ -3679,6 +3693,8 @@ impl ZaloGuiApp {
         self.group_stats_loading.clear();
         self.group_summary_pending = None;
         self.ai_summary = None;
+        self.ai_thread_tags.clear();
+        self.ai_tag_draft = None;
         self.group_jump_pending = None;
         self.saved_items.clear();
         self.scheduled_items.clear();
@@ -3828,6 +3844,8 @@ impl ZaloGuiApp {
                         self.group_stats_loading.clear();
                         self.group_summary_pending = None;
                         self.ai_summary = None;
+                        self.ai_thread_tags.clear();
+                        self.ai_tag_draft = None;
                         self.group_jump_pending = None;
                         self.clear_pending_texture_uploads();
                     }
@@ -3840,6 +3858,7 @@ impl ZaloGuiApp {
                     self.user_name = name;
                     self.user_uin = uin;
                     crate::account_manager::set_active_uin(&self.user_uin);
+                    self.send_ai_config();
                     self.background_unread.remove(&self.user_uin);
                     if avatar.is_some() {
                         self.user_avatar = avatar;
@@ -4368,6 +4387,8 @@ impl ZaloGuiApp {
                     self.group_stats_loading.clear();
                     self.group_summary_pending = None;
                     self.ai_summary = None;
+                    self.ai_thread_tags.clear();
+                    self.ai_tag_draft = None;
                     self.group_jump_pending = None;
                 }
                 GuiEvent::BackgroundAccountActivity(activity) => {
@@ -4399,6 +4420,7 @@ impl ZaloGuiApp {
                     self.notified_msg_ids.clear();
                     self.unread_counts = unread_counts_from_read_points(&threads);
                     self.user_name = name.clone();
+                    self.send_ai_config();
                     self.user_avatar = avatar;
                     self.threads = threads;
                     // Acc mới mang vanish policy riêng — rebuild watch để sweep
@@ -4424,6 +4446,8 @@ impl ZaloGuiApp {
                     self.group_stats_loading.clear();
                     self.group_summary_pending = None;
                     self.ai_summary = None;
+                    self.ai_thread_tags.clear();
+                    self.ai_tag_draft = None;
                     self.group_jump_pending = None;
                     // Nháp + reminder theo acc cũ → xoá để nạp lại từ DB mới.
                     self.draft_map.clear();
@@ -5583,6 +5607,9 @@ impl ZaloGuiApp {
                         Ok(line) => line,
                         Err(e) => format!("⚠️ {e}"),
                     });
+                }
+                GuiEvent::AiThreadTags(tags) => {
+                    self.ai_thread_tags = tags.into_iter().collect();
                 }
                 GuiEvent::AiThreadStates(states) => {
                     self.ai_thread_states = states

@@ -1,52 +1,130 @@
-//! "Công việc" page: tasks the AI found in conversations the user enabled (ADR 0007).
+//! "Công việc" tab: a customer/tag sidebar and a Kanban board of the tasks the AI found in
+//! conversations the user enabled (ADR 0007).
 
 use super::*;
-use crate::ai_tasks::{AiTaskChange, AiTaskRow, DuePreset};
+use crate::ai_tasks::{AiTaskChange, AiTaskRow, DuePreset, TaskColumn};
 
-/// Which tasks the page lists.
+/// Due-date filter for the open columns of the board.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum TasksFilter {
     #[default]
-    Open,
+    All,
     Overdue,
     Today,
-    Done,
-    Dismissed,
 }
 
 impl TasksFilter {
-    const ALL: [TasksFilter; 5] = [
-        TasksFilter::Open,
-        TasksFilter::Overdue,
-        TasksFilter::Today,
-        TasksFilter::Done,
-        TasksFilter::Dismissed,
-    ];
+    const ALL: [TasksFilter; 3] = [TasksFilter::All, TasksFilter::Overdue, TasksFilter::Today];
 
     fn label(self) -> &'static str {
         match self {
-            TasksFilter::Open => "Đang mở",
+            TasksFilter::All => "Mọi hạn",
             TasksFilter::Overdue => "Quá hạn",
             TasksFilter::Today => "Hôm nay",
-            TasksFilter::Done => "Đã xong",
-            TasksFilter::Dismissed => "Đã bỏ qua",
         }
     }
 
+    /// Applies to open tasks only; the closed columns always show their cards.
     fn matches(self, t: &AiTaskRow, now_ms: i64) -> bool {
-        let open = t.status == "open";
         match self {
-            TasksFilter::Open => open,
-            TasksFilter::Overdue => open && t.due_at_ms.is_some_and(|d| d < now_ms),
-            TasksFilter::Today => {
-                open && t
-                    .due_at_ms
-                    .is_some_and(|d| crate::ai_tasks::is_same_local_day(d, now_ms))
-            }
-            TasksFilter::Done => t.status == "done",
-            TasksFilter::Dismissed => t.status == "dismissed",
+            TasksFilter::All => true,
+            TasksFilter::Overdue => t.due_at_ms.is_some_and(|d| d < now_ms),
+            TasksFilter::Today => t
+                .due_at_ms
+                .is_some_and(|d| crate::ai_tasks::is_same_local_day(d, now_ms)),
         }
     }
+}
+
+/// What the Công việc sidebar has selected.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum TaskScope {
+    #[default]
+    All,
+    /// Tasks whose source message @mentions the account.
+    Mentions,
+    /// One customer tag, or an untagged conversation by its name.
+    Group(String),
+}
+
+impl TaskScope {
+    fn contains(&self, t: &AiTaskRow) -> bool {
+        match self {
+            TaskScope::All => true,
+            TaskScope::Mentions => t.is_mention,
+            TaskScope::Group(label) => t.group_label() == label,
+        }
+    }
+}
+
+/// Dialog state for the customer tag of one conversation.
+pub(crate) struct AiTagDraft {
+    pub(crate) thread_id: String,
+    pub(crate) thread_name: String,
+    pub(crate) text: String,
+}
+
+/// Open-task counts of one sidebar group (a customer tag or an untagged conversation).
+struct GroupStats {
+    label: String,
+    is_tag: bool,
+    thread_ids: Vec<String>,
+    todo: usize,
+    doing: usize,
+    overdue: usize,
+}
+
+/// Index of the group named `label`, added when missing.
+fn group_index(groups: &mut Vec<GroupStats>, label: &str, is_tag: bool) -> usize {
+    if let Some(i) = groups.iter().position(|g| g.label == label) {
+        groups[i].is_tag |= is_tag;
+        return i;
+    }
+    groups.push(GroupStats {
+        label: label.to_string(),
+        is_tag,
+        thread_ids: Vec::new(),
+        todo: 0,
+        doing: 0,
+        overdue: 0,
+    });
+    groups.len() - 1
+}
+
+/// Open-task counts over `tasks`: not started, in progress, overdue.
+fn open_counts<'a>(tasks: impl Iterator<Item = &'a AiTaskRow>, now: i64) -> (usize, usize, usize) {
+    let mut counts = (0, 0, 0);
+    for t in tasks.filter(|t| t.status == "open") {
+        if t.is_started {
+            counts.1 += 1;
+        } else {
+            counts.0 += 1;
+        }
+        if t.due_at_ms.is_some_and(|d| d < now) {
+            counts.2 += 1;
+        }
+    }
+    counts
+}
+
+fn counts_text(counts: (usize, usize, usize)) -> String {
+    format!("{} cần làm · {} đang làm", counts.0, counts.1)
+}
+
+/// Drag payload: the id of the task card being moved between Kanban columns.
+struct TaskDrag(String);
+
+/// What one Kanban column needs to draw itself.
+struct ColumnView<'a> {
+    column: TaskColumn,
+    cards: &'a [AiTaskRow],
+    width: f32,
+    height: f32,
+    is_collapsed: bool,
+    now: i64,
+    prev_seen: i64,
+    /// Cards name their group (the board shows more than one group).
+    shows_group: bool,
 }
 
 /// Consent dialog state for turning AI reading on for one thread.
@@ -88,6 +166,8 @@ enum TaskIntent {
     Jump(String, String),
     RunNow(String),
     Summarize(String),
+    /// Open the customer-tag dialog: (thread, name).
+    EditTag(String, String),
     Disable(String, String),
     OpenSettings,
 }
@@ -114,6 +194,7 @@ impl ZaloGuiApp {
             base_url: self.settings.llm_base_url.clone(),
             model: self.settings.llm_model.clone(),
             max_calls_per_hour: self.settings.ai_max_calls_per_hour.clamp(1, 300),
+            self_name: self.user_name.clone(),
         }));
     }
 
@@ -485,26 +566,192 @@ impl ZaloGuiApp {
             .unwrap_or_else(|| thread_id.to_string())
     }
 
-    /// Full-window task list with filters, actions and the threads AI is reading.
+    /// Open the customer-tag dialog for one conversation.
+    pub(super) fn open_tag_dialog(&mut self, thread_id: String, thread_name: String) {
+        let text = self
+            .ai_thread_tags
+            .get(&thread_id)
+            .cloned()
+            .unwrap_or_default();
+        self.ai_tag_draft = Some(AiTagDraft {
+            thread_id,
+            thread_name,
+            text,
+        });
+        send_cmd(WorkerCmd::AiLoadState);
+    }
+
+    /// Dialog that sets the customer tag of a conversation. Conversations that share a tag
+    /// are gathered into one group on the Công việc tab.
+    pub(super) fn render_tag_dialog(&mut self, ctx: &egui::Context, pal: &ThemePalette) {
+        let mut suggestions: Vec<String> = self.ai_thread_tags.values().cloned().collect();
+        suggestions.sort();
+        suggestions.dedup();
+        let Some(draft) = self.ai_tag_draft.as_mut() else {
+            return;
+        };
+        let mut saved: Option<String> = None;
+        let mut cancelled = false;
+        egui::Window::new("Tag khách hàng")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .frame(
+                egui::Frame::window(&ctx.style())
+                    .fill(pal.bg_elevated)
+                    .inner_margin(Margin::symmetric(18.0, 16.0)),
+            )
+            .show(ctx, |ui| {
+                ui.set_max_width(420.0);
+                ui.label(
+                    RichText::new(format!("Gom công việc của «{}» vào tag", draft.thread_name))
+                        .size(14.0)
+                        .strong()
+                        .color(pal.text_primary),
+                );
+                ui.add_space(6.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut draft.text)
+                        .hint_text("Ví dụ: tên khách hàng")
+                        .desired_width(f32::INFINITY)
+                        .char_limit(crate::ai_tasks::MAX_TAG_CHARS),
+                );
+                if !suggestions.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Tag đã có:")
+                            .size(11.0)
+                            .color(pal.text_secondary),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        for tag in &suggestions {
+                            if ui.small_button(tag).clicked() {
+                                draft.text = tag.clone();
+                            }
+                        }
+                    });
+                }
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(
+                        "Các nhóm cùng tag được gom chung trong tab Công việc. Việc mới của nhóm tự vào tag này.",
+                    )
+                    .size(11.5)
+                    .color(pal.text_secondary),
+                );
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Lưu").clicked() {
+                        saved = Some(draft.text.clone());
+                    }
+                    if ui.button("Bỏ tag").clicked() {
+                        saved = Some(String::new());
+                    }
+                    if ui.button("Huỷ").clicked() {
+                        cancelled = true;
+                    }
+                });
+            });
+        if let Some(raw) = saved {
+            if let Some(d) = self.ai_tag_draft.take() {
+                let tag = crate::ai_tasks::normalize_tag(&raw);
+                if tag.is_empty() {
+                    self.ai_thread_tags.remove(&d.thread_id);
+                    self.show_toast(format!("Đã bỏ tag của «{}»", d.thread_name));
+                } else {
+                    self.ai_thread_tags.insert(d.thread_id.clone(), tag.clone());
+                    self.show_toast(format!("Đã gắn «{}» vào tag {tag}", d.thread_name));
+                }
+                send_cmd(WorkerCmd::AiSetThreadTag {
+                    thread_id: d.thread_id,
+                    tag,
+                });
+            }
+        } else if cancelled {
+            self.ai_tag_draft = None;
+        }
+    }
+
+    /// Sidebar groups: every customer tag and every untagged conversation that has tasks or
+    /// AI reading on, with open-task counts. Busiest first.
+    fn task_groups(&self, now: i64) -> Vec<GroupStats> {
+        let mut groups: Vec<GroupStats> = Vec::new();
+        let add_thread = |groups: &mut Vec<GroupStats>, i: usize, thread_id: &str| {
+            if !groups[i].thread_ids.iter().any(|id| id == thread_id) {
+                groups[i].thread_ids.push(thread_id.to_string());
+            }
+        };
+        for (thread_id, tag) in &self.ai_thread_tags {
+            let i = group_index(&mut groups, tag, true);
+            add_thread(&mut groups, i, thread_id);
+        }
+        for state in self.ai_thread_states.values().filter(|s| s.is_enabled) {
+            if !self.ai_thread_tags.contains_key(&state.thread_id) {
+                let name = self.thread_name_for(&state.thread_id);
+                let i = group_index(&mut groups, &name, false);
+                add_thread(&mut groups, i, &state.thread_id);
+            }
+        }
+        for t in &self.ai_tasks {
+            let i = group_index(&mut groups, t.group_label(), !t.tag.is_empty());
+            add_thread(&mut groups, i, &t.thread_id);
+            if t.status == "open" {
+                if t.is_started {
+                    groups[i].doing += 1;
+                } else {
+                    groups[i].todo += 1;
+                }
+                if t.due_at_ms.is_some_and(|d| d < now) {
+                    groups[i].overdue += 1;
+                }
+            }
+        }
+        groups.sort_by(|a, b| {
+            (b.todo + b.doing)
+                .cmp(&(a.todo + a.doing))
+                .then_with(|| a.label.cmp(&b.label))
+        });
+        groups
+    }
+
+    /// Công việc tab: customer/tag sidebar with counts on the left, Kanban board on the right.
     pub(super) fn render_tasks_page(&mut self, ctx: &egui::Context, pal: &ThemePalette) {
         let now = crate::ai_tasks::now_ms();
         let filter = self.ai_tasks_filter;
-        let rows: Vec<AiTaskRow> = self
-            .ai_tasks
-            .iter()
-            .filter(|t| filter.matches(t, now))
-            .cloned()
-            .collect();
-        let counts: Vec<(TasksFilter, usize)> = TasksFilter::ALL
+        let groups = self.task_groups(now);
+        let scope = match &self.ai_tasks_scope {
+            TaskScope::Group(label) if !groups.iter().any(|g| &g.label == label) => TaskScope::All,
+            other => other.clone(),
+        };
+        let scoped: Vec<&AiTaskRow> = self.ai_tasks.iter().filter(|t| scope.contains(t)).collect();
+        let mut columns: Vec<(TaskColumn, Vec<AiTaskRow>)> =
+            TaskColumn::ALL.iter().map(|c| (*c, Vec::new())).collect();
+        for t in &scoped {
+            let column = TaskColumn::of(t);
+            let is_open = matches!(column, TaskColumn::Todo | TaskColumn::Doing);
+            if is_open && !filter.matches(t, now) {
+                continue;
+            }
+            if let Some((_, cards)) = columns.iter_mut().find(|(c, _)| *c == column) {
+                cards.push((*t).clone());
+            }
+        }
+        let filter_counts: Vec<(TasksFilter, usize)> = TasksFilter::ALL
             .iter()
             .map(|f| {
                 (
                     *f,
-                    self.ai_tasks.iter().filter(|t| f.matches(t, now)).count(),
+                    scoped
+                        .iter()
+                        .filter(|t| t.status == "open" && f.matches(t, now))
+                        .count(),
                 )
             })
             .collect();
-        let enabled_threads: Vec<(String, String, String)> = self
+        let all_counts = open_counts(self.ai_tasks.iter(), now);
+        let mention_counts = open_counts(self.ai_tasks.iter().filter(|t| t.is_mention), now);
+        let scope_counts = open_counts(scoped.iter().copied(), now);
+        let mut enabled_threads: Vec<(String, String, String, String)> = self
             .ai_thread_states
             .values()
             .filter(|s| s.is_enabled)
@@ -513,122 +760,308 @@ impl ZaloGuiApp {
                     s.thread_id.clone(),
                     self.thread_name_for(&s.thread_id),
                     s.last_error.clone(),
+                    self.ai_thread_tags
+                        .get(&s.thread_id)
+                        .cloned()
+                        .unwrap_or_default(),
                 )
             })
             .collect();
+        enabled_threads.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        let scope_title = match &scope {
+            TaskScope::All => "Tất cả công việc".to_string(),
+            TaskScope::Mentions => "Việc nhắc tên tôi".to_string(),
+            TaskScope::Group(label) => label.clone(),
+        };
+        let untagged_thread: Option<(String, String)> = match &scope {
+            TaskScope::Group(label) => groups
+                .iter()
+                .find(|g| &g.label == label && !g.is_tag && g.thread_ids.len() == 1)
+                .map(|g| (g.thread_ids[0].clone(), g.label.clone())),
+            _ => None,
+        };
+        let shows_group = !matches!(scope, TaskScope::Group(_));
         let prev_seen = self.ai_tasks_prev_seen_ms;
         let master_on = self.settings.ai_tasks_enabled;
         let status_line = self.ai_status_line.clone();
         let mut new_filter = filter;
+        let mut new_scope = scope.clone();
+        let mut show_dismissed = self.ai_tasks_show_dismissed;
         let mut intents: Vec<TaskIntent> = Vec::new();
 
-        egui::CentralPanel::default()
+        egui::SidePanel::left("ai_tasks_sidebar")
+            .exact_width(280.0)
+            .resizable(false)
             .frame(
                 egui::Frame::none()
-                    .fill(pal.bg_app)
-                    .inner_margin(Margin::symmetric(24.0, 18.0)),
+                    .fill(pal.bg_sidebar)
+                    .inner_margin(Margin::symmetric(10.0, 14.0)),
             )
             .show(ctx, |ui| {
                 ui.label(
                     RichText::new("Công việc")
-                        .size(20.0)
+                        .size(18.0)
                         .strong()
                         .color(pal.text_primary),
                 );
                 ui.label(
                     RichText::new(format!(
-                        "AI đang đọc {} hội thoại · chỉ những hội thoại bạn đã bật",
+                        "AI đang đọc {} hội thoại bạn đã bật",
                         enabled_threads.len()
                     ))
-                    .size(12.0)
+                    .size(11.5)
                     .color(pal.text_secondary),
                 );
                 if !master_on {
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("AI tách công việc đang tắt.").color(pal.danger),
-                        );
-                        if ui.button("Mở Cài đặt").clicked() {
-                            intents.push(TaskIntent::OpenSettings);
-                        }
-                    });
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new("AI tách công việc đang tắt.")
+                            .size(11.5)
+                            .color(pal.danger_text),
+                    );
+                    if ui.small_button("Mở Cài đặt").clicked() {
+                        intents.push(TaskIntent::OpenSettings);
+                    }
                 }
                 if let Some(status) = status_line.as_deref() {
-                    ui.label(RichText::new(status).size(11.5).color(pal.text_muted));
+                    ui.label(RichText::new(status).size(11.0).color(pal.text_muted));
                 }
                 ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    for (f, n) in &counts {
-                        let selected = *f == new_filter;
-                        let text = RichText::new(format!("{} ({n})", f.label())).color(
-                            if selected {
-                                pal.primary_hover
-                            } else {
-                                pal.text_secondary
-                            },
-                        );
-                        if ui.selectable_label(selected, text).clicked() {
-                            new_filter = *f;
-                        }
-                    }
-                });
-                ui.add_space(8.0);
                 egui::ScrollArea::vertical()
-                    .id_salt("ai_tasks_scroll")
+                    .id_salt("ai_tasks_sidebar_scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        if rows.is_empty() {
-                            ui.add_space(24.0);
+                        if scope_row(
+                            ui,
+                            pal,
+                            new_scope == TaskScope::All,
+                            "Tất cả",
+                            &counts_text(all_counts),
+                            all_counts.2,
+                        ) {
+                            new_scope = TaskScope::All;
+                        }
+                        if scope_row(
+                            ui,
+                            pal,
+                            new_scope == TaskScope::Mentions,
+                            "@ Nhắc tên tôi",
+                            &counts_text(mention_counts),
+                            mention_counts.2,
+                        ) {
+                            new_scope = TaskScope::Mentions;
+                        }
+                        ui.add_space(10.0);
+                        ui.label(
+                            RichText::new("Khách hàng / hội thoại")
+                                .size(11.0)
+                                .strong()
+                                .color(pal.text_muted),
+                        );
+                        ui.add_space(2.0);
+                        if groups.is_empty() {
                             ui.label(
                                 RichText::new(
-                                    "Chưa có công việc nào ở mục này. Chuột phải một hội thoại → «Bật AI tách công việc».",
+                                    "Chưa có nhóm nào. Chuột phải một hội thoại → «Bật AI tách công việc».",
                                 )
+                                .size(11.5)
                                 .color(pal.text_muted),
                             );
                         }
-                        for t in &rows {
-                            render_task_row(ui, pal, t, now, prev_seen, &mut intents);
-                            ui.add_space(6.0);
+                        for g in &groups {
+                            let kind = if g.is_tag {
+                                format!("Tag · {} nhóm", g.thread_ids.len())
+                            } else {
+                                "Hội thoại".to_string()
+                            };
+                            let subtitle =
+                                format!("{kind} · {}", counts_text((g.todo, g.doing, g.overdue)));
+                            let is_selected = new_scope == TaskScope::Group(g.label.clone());
+                            if scope_row(ui, pal, is_selected, &g.label, &subtitle, g.overdue) {
+                                new_scope = TaskScope::Group(g.label.clone());
+                            }
                         }
                         if !enabled_threads.is_empty() {
-                            ui.add_space(16.0);
+                            ui.add_space(12.0);
                             ui.label(
                                 RichText::new("Hội thoại AI đang đọc")
-                                    .size(13.5)
+                                    .size(11.0)
                                     .strong()
-                                    .color(pal.text_primary),
+                                    .color(pal.text_muted),
                             );
-                            ui.add_space(4.0);
-                            for (tid, name, last_error) in &enabled_threads {
+                            ui.add_space(2.0);
+                            for (tid, name, last_error, tag) in &enabled_threads {
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new(name).color(pal.text_primary));
-                                    if !last_error.is_empty() {
-                                        ui.label(
-                                            RichText::new(format!("⚠ {last_error}"))
-                                                .size(11.0)
-                                                .color(pal.danger),
+                                    ui.menu_button("Thao tác", |ui| {
+                                        if ui.button("Chạy ngay").clicked() {
+                                            intents.push(TaskIntent::RunNow(tid.clone()));
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Tóm tắt bằng AI").clicked() {
+                                            intents.push(TaskIntent::Summarize(tid.clone()));
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Gắn tag khách hàng…").clicked() {
+                                            intents
+                                                .push(TaskIntent::EditTag(tid.clone(), name.clone()));
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Tắt AI").clicked() {
+                                            intents
+                                                .push(TaskIntent::Disable(tid.clone(), name.clone()));
+                                            ui.close_menu();
+                                        }
+                                    });
+                                    ui.vertical(|ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(name)
+                                                    .size(12.5)
+                                                    .color(pal.text_primary),
+                                            )
+                                            .truncate(),
                                         );
-                                    }
-                                    if ui.small_button("Chạy ngay").clicked() {
-                                        intents.push(TaskIntent::RunNow(tid.clone()));
-                                    }
-                                    if ui.small_button("Tóm tắt").clicked() {
-                                        intents.push(TaskIntent::Summarize(tid.clone()));
-                                    }
-                                    if ui.small_button("Tắt").clicked() {
-                                        intents.push(TaskIntent::Disable(tid.clone(), name.clone()));
-                                    }
+                                        let tag_line = if tag.is_empty() {
+                                            "Chưa gắn tag".to_string()
+                                        } else {
+                                            format!("Tag: {tag}")
+                                        };
+                                        ui.label(
+                                            RichText::new(tag_line)
+                                                .size(10.5)
+                                                .color(pal.text_secondary),
+                                        );
+                                        if !last_error.is_empty() {
+                                            ui.label(
+                                                RichText::new(format!("Lỗi: {last_error}"))
+                                                    .size(10.5)
+                                                    .color(pal.danger_text),
+                                            );
+                                        }
+                                    });
                                 });
+                                ui.add_space(4.0);
                             }
                         }
                     });
             });
 
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(pal.bg_app)
+                    .inner_margin(Margin::symmetric(16.0, 14.0)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(&scope_title)
+                            .size(17.0)
+                            .strong()
+                            .color(pal.text_primary),
+                    );
+                    ui.label(
+                        RichText::new(counts_text(scope_counts))
+                            .size(12.0)
+                            .color(pal.text_secondary),
+                    );
+                    if scope_counts.2 > 0 {
+                        ui.label(
+                            RichText::new(format!("{} quá hạn", scope_counts.2))
+                                .size(12.0)
+                                .color(pal.danger_text),
+                        );
+                    }
+                    ui.add_space(8.0);
+                    for (f, n) in &filter_counts {
+                        let is_selected = *f == new_filter;
+                        let text =
+                            RichText::new(format!("{} ({n})", f.label())).color(if is_selected {
+                                pal.primary_hover
+                            } else {
+                                pal.text_secondary
+                            });
+                        if ui.selectable_label(is_selected, text).clicked() {
+                            new_filter = *f;
+                        }
+                    }
+                    if let Some((tid, name)) = &untagged_thread {
+                        if ui.small_button("Gắn tag khách hàng…").clicked() {
+                            intents.push(TaskIntent::EditTag(tid.clone(), name.clone()));
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                let gap = 10.0_f32;
+                let narrow_w = 150.0_f32;
+                let (wide_cols, fixed_w) = if show_dismissed {
+                    (4.0_f32, 0.0_f32)
+                } else {
+                    (3.0_f32, narrow_w)
+                };
+                let col_w = ((ui.available_width() - fixed_w - gap * 3.0) / wide_cols).max(230.0);
+                let board_h = (ui.available_height() - 14.0).max(220.0);
+                egui::ScrollArea::horizontal()
+                    .id_salt("ai_kanban_h")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            for (column, cards) in &columns {
+                                let is_collapsed =
+                                    *column == TaskColumn::Dismissed && !show_dismissed;
+                                let view = ColumnView {
+                                    column: *column,
+                                    cards,
+                                    width: if is_collapsed { narrow_w } else { col_w },
+                                    height: board_h,
+                                    is_collapsed,
+                                    now,
+                                    prev_seen,
+                                    shows_group,
+                                };
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(view.width, view.height),
+                                    Layout::top_down(Align::Min),
+                                    |ui| {
+                                        render_kanban_column(
+                                            ui,
+                                            pal,
+                                            &view,
+                                            &mut show_dismissed,
+                                            &mut intents,
+                                        );
+                                    },
+                                );
+                            }
+                        });
+                    });
+            });
+
         self.ai_tasks_filter = new_filter;
+        self.ai_tasks_scope = new_scope;
+        self.ai_tasks_show_dismissed = show_dismissed;
         for intent in intents {
             match intent {
                 TaskIntent::Change(task_id, change) => {
+                    if let AiTaskChange::MoveTo(column) = &change {
+                        let Some(task) = self.ai_tasks.iter_mut().find(|t| t.task_id == task_id)
+                        else {
+                            continue;
+                        };
+                        if TaskColumn::of(task) == *column {
+                            continue;
+                        }
+                        // Move the card at once; the worker's reload confirms it.
+                        match column {
+                            TaskColumn::Todo | TaskColumn::Doing => {
+                                task.status = "open".into();
+                                task.is_started = *column == TaskColumn::Doing;
+                            }
+                            TaskColumn::Done => task.status = "done".into(),
+                            TaskColumn::Dismissed => task.status = "dismissed".into(),
+                        }
+                    }
                     send_cmd(WorkerCmd::AiUpdateTask { task_id, change });
                 }
                 TaskIntent::Jump(thread_id, msg_id) => {
@@ -642,6 +1075,9 @@ impl ZaloGuiApp {
                 TaskIntent::Summarize(thread_id) => {
                     self.request_ai_summary(thread_id);
                 }
+                TaskIntent::EditTag(thread_id, name) => {
+                    self.open_tag_dialog(thread_id, name);
+                }
                 TaskIntent::Disable(thread_id, name) => {
                     self.request_ai_toggle(thread_id, name, false, false);
                 }
@@ -653,82 +1089,272 @@ impl ZaloGuiApp {
         }
         self.render_ai_consent_dialog(ctx, pal);
         self.render_ai_summary_window(ctx, pal);
+        self.render_tag_dialog(ctx, pal);
     }
 }
 
-fn render_task_row(
+/// One selectable sidebar row; returns `true` when clicked.
+fn scope_row(
+    ui: &mut egui::Ui,
+    pal: &ThemePalette,
+    is_selected: bool,
+    title: &str,
+    subtitle: &str,
+    overdue: usize,
+) -> bool {
+    let fill = if is_selected {
+        pal.bg_selected
+    } else {
+        Color32::TRANSPARENT
+    };
+    let response = egui::Frame::none()
+        .fill(fill)
+        .rounding(Rounding::same(8.0))
+        .inner_margin(Margin::symmetric(10.0, 7.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.style_mut().interaction.selectable_labels = false;
+            ui.add(
+                egui::Label::new(
+                    RichText::new(title)
+                        .size(13.0)
+                        .strong()
+                        .color(pal.text_primary),
+                )
+                .truncate(),
+            );
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(subtitle).size(10.5).color(pal.text_secondary));
+                if overdue > 0 {
+                    ui.label(
+                        RichText::new(format!("{overdue} quá hạn"))
+                            .size(10.5)
+                            .color(pal.danger_text),
+                    );
+                }
+            });
+        })
+        .response;
+    response
+        .interact(Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .clicked()
+}
+
+/// One Kanban column: a drop zone holding draggable task cards.
+fn render_kanban_column(
+    ui: &mut egui::Ui,
+    pal: &ThemePalette,
+    view: &ColumnView<'_>,
+    show_dismissed: &mut bool,
+    intents: &mut Vec<TaskIntent>,
+) {
+    let frame = egui::Frame::none()
+        .fill(pal.bg_chat_canvas)
+        .rounding(Rounding::same(10.0))
+        .inner_margin(Margin::same(8.0));
+    let mut prepared = frame.begin(ui);
+    {
+        let ui = &mut prepared.content_ui;
+        ui.set_width(view.width - 16.0);
+        ui.set_min_height(view.height - 16.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(view.column.label())
+                    .size(13.0)
+                    .strong()
+                    .color(pal.text_primary),
+            );
+            ui.label(
+                RichText::new(view.cards.len().to_string())
+                    .size(12.0)
+                    .color(pal.text_secondary),
+            );
+            if view.column == TaskColumn::Dismissed {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let label = if view.is_collapsed {
+                        "Mở"
+                    } else {
+                        "Thu gọn"
+                    };
+                    if ui.small_button(label).clicked() {
+                        *show_dismissed = view.is_collapsed;
+                    }
+                });
+            }
+        });
+        ui.add_space(6.0);
+        if view.is_collapsed {
+            ui.label(
+                RichText::new("Kéo thẻ vào đây để bỏ qua.")
+                    .size(11.0)
+                    .color(pal.text_muted),
+            );
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt(("ai_kanban_col", view.column))
+                .auto_shrink([false, false])
+                .max_height((view.height - 56.0).max(80.0))
+                .drag_to_scroll(false)
+                .show(ui, |ui| {
+                    if view.cards.is_empty() {
+                        let hint = match view.column {
+                            TaskColumn::Todo => "Chưa có việc cần làm.",
+                            TaskColumn::Doing => "Kéo thẻ vào đây khi bắt đầu làm.",
+                            TaskColumn::Done => "Việc xong trong 14 ngày gần đây hiện ở đây.",
+                            TaskColumn::Dismissed => "Kéo thẻ vào đây để bỏ qua.",
+                        };
+                        ui.label(RichText::new(hint).size(11.0).color(pal.text_muted));
+                    }
+                    for t in view.cards {
+                        let id = Id::new(("ai_task_card", t.task_id.as_str()));
+                        ui.dnd_drag_source(id, TaskDrag(t.task_id.clone()), |ui| {
+                            render_task_card(ui, pal, t, view, intents);
+                        });
+                        ui.add_space(6.0);
+                    }
+                });
+        }
+    }
+    let response = prepared.allocate_space(ui);
+    let is_drop_target =
+        egui::DragAndDrop::has_payload_of_type::<TaskDrag>(ui.ctx()) && response.contains_pointer();
+    if is_drop_target {
+        prepared.frame.fill = pal.bg_selected;
+        prepared.frame.stroke = Stroke::new(1.5_f32, pal.primary);
+    }
+    prepared.paint(ui);
+    if let Some(drag) = response.dnd_release_payload::<TaskDrag>() {
+        intents.push(TaskIntent::Change(
+            drag.0.clone(),
+            AiTaskChange::MoveTo(view.column),
+        ));
+    }
+}
+
+/// One task card: tags, title, source, and the actions its column allows.
+fn render_task_card(
     ui: &mut egui::Ui,
     pal: &ThemePalette,
     t: &AiTaskRow,
-    now: i64,
-    prev_seen: i64,
+    view: &ColumnView<'_>,
     intents: &mut Vec<TaskIntent>,
 ) {
-    let open = t.status == "open";
-    let overdue = open && t.due_at_ms.is_some_and(|d| d < now);
+    let now = view.now;
+    let is_open = t.status == "open";
+    let is_overdue = is_open && t.due_at_ms.is_some_and(|d| d < now);
+    let is_due_today = is_open
+        && !is_overdue
+        && t.due_at_ms
+            .is_some_and(|d| crate::ai_tasks::is_same_local_day(d, now));
     egui::Frame::none()
         .fill(pal.bg_elevated)
         .stroke(Stroke::new(
             1.0_f32,
-            if overdue { pal.danger } else { pal.border },
+            if is_overdue { pal.danger } else { pal.border },
         ))
         .rounding(Rounding::same(8.0))
-        .inner_margin(Margin::symmetric(12.0, 10.0))
+        .inner_margin(Margin::symmetric(10.0, 8.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.style_mut().interaction.selectable_labels = false;
             ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(
                     RichText::new(category_label(&t.category))
-                        .size(11.0)
+                        .size(10.5)
                         .color(pal.primary_hover),
                 );
-                let title = RichText::new(&t.title).size(13.5).strong();
-                ui.label(if open {
-                    title.color(pal.text_primary)
-                } else {
-                    title.color(pal.text_muted).strikethrough()
-                });
-                if open && t.created_at_ms > prev_seen {
+                if t.is_mention {
+                    ui.label(RichText::new("@ Nhắc tôi").size(10.5).color(pal.warning));
+                }
+                if is_open && t.created_at_ms > view.prev_seen {
                     ui.label(RichText::new("Mới").size(10.5).color(pal.accent_online));
                 }
+                if let Some(due) = t.due_at_ms {
+                    let color = if is_overdue {
+                        pal.danger_text
+                    } else if is_due_today {
+                        pal.warning
+                    } else {
+                        pal.text_secondary
+                    };
+                    ui.label(
+                        RichText::new(format!("Hạn {}", crate::ai_tasks::format_due(due, now)))
+                            .size(10.5)
+                            .color(color),
+                    );
+                }
             });
-            let mut meta = vec![t.thread_name.clone()];
-            if let Some(due) = t.due_at_ms {
-                meta.push(format!("Hạn: {}", crate::ai_tasks::format_due(due, now)));
+            let title = RichText::new(&t.title).size(13.0).strong();
+            ui.label(if is_open {
+                title.color(pal.text_primary)
+            } else {
+                title.color(pal.text_muted).strikethrough()
+            });
+            let mut meta: Vec<String> = Vec::new();
+            if view.shows_group {
+                meta.push(t.group_label().to_string());
+            } else if !t.tag.is_empty() && !t.thread_name.is_empty() {
+                meta.push(t.thread_name.clone());
             }
             if !t.requested_by.is_empty() {
-                meta.push(format!("Người nhờ: {}", t.requested_by));
+                meta.push(format!("Nhờ: {}", t.requested_by));
             }
             if t.created_by == "ai" {
                 meta.push(format!("AI {:.0}%", t.confidence * 100.0));
             }
             ui.label(
                 RichText::new(meta.join(" · "))
-                    .size(11.5)
-                    .color(if overdue {
-                        pal.danger
-                    } else {
-                        pal.text_secondary
-                    }),
+                    .size(10.5)
+                    .color(pal.text_secondary),
             );
             if !t.detail.is_empty() {
-                ui.label(RichText::new(&t.detail).size(11.5).color(pal.text_muted));
+                let mut detail: String = t.detail.chars().take(160).collect();
+                if t.detail.chars().count() > 160 {
+                    detail.push('…');
+                }
+                ui.label(RichText::new(detail).size(11.0).color(pal.text_muted));
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let change = |c: AiTaskChange| TaskIntent::Change(t.task_id.clone(), c);
-                if open {
-                    if ui.small_button("✓ Xong").clicked() {
-                        intents.push(change(AiTaskChange::Done));
+                let move_to = |column: TaskColumn| change(AiTaskChange::MoveTo(column));
+                match view.column {
+                    TaskColumn::Todo => {
+                        if ui.small_button("Bắt đầu").clicked() {
+                            intents.push(move_to(TaskColumn::Doing));
+                        }
+                        if ui.small_button("Xong").clicked() {
+                            intents.push(move_to(TaskColumn::Done));
+                        }
                     }
-                    if ui.small_button("Bỏ qua").clicked() {
-                        intents.push(change(AiTaskChange::Dismiss));
+                    TaskColumn::Doing => {
+                        if ui.small_button("Xong").clicked() {
+                            intents.push(move_to(TaskColumn::Done));
+                        }
+                        if ui.small_button("Về Cần làm").clicked() {
+                            intents.push(move_to(TaskColumn::Todo));
+                        }
                     }
-                    ui.menu_button("Sửa hạn", |ui| {
+                    TaskColumn::Done | TaskColumn::Dismissed => {
+                        if ui.small_button("Mở lại").clicked() {
+                            intents.push(change(AiTaskChange::Reopen));
+                        }
+                    }
+                }
+                if !t.source_msg_id.is_empty() && ui.small_button("Đến tin gốc").clicked() {
+                    intents.push(TaskIntent::Jump(
+                        t.thread_id.clone(),
+                        t.source_msg_id.clone(),
+                    ));
+                }
+                if is_open {
+                    ui.menu_button("Khác", |ui| {
                         let presets = [
-                            ("Hôm nay 17:00", DuePreset::TodayEvening),
-                            ("Ngày mai 09:00", DuePreset::TomorrowMorning),
-                            ("Thứ Hai tới 09:00", DuePreset::NextMonday),
+                            ("Hạn: hôm nay 17:00", DuePreset::TodayEvening),
+                            ("Hạn: ngày mai 09:00", DuePreset::TomorrowMorning),
+                            ("Hạn: thứ Hai tới 09:00", DuePreset::NextMonday),
                         ];
                         for (label, preset) in presets {
                             if ui.button(label).clicked() {
@@ -742,15 +1368,12 @@ fn render_task_row(
                             intents.push(change(AiTaskChange::SetDue(None)));
                             ui.close_menu();
                         }
+                        ui.separator();
+                        if ui.button("Bỏ qua việc này").clicked() {
+                            intents.push(move_to(TaskColumn::Dismissed));
+                            ui.close_menu();
+                        }
                     });
-                } else if ui.small_button("Mở lại").clicked() {
-                    intents.push(change(AiTaskChange::Reopen));
-                }
-                if !t.source_msg_id.is_empty() && ui.small_button("Đến tin gốc").clicked() {
-                    intents.push(TaskIntent::Jump(
-                        t.thread_id.clone(),
-                        t.source_msg_id.clone(),
-                    ));
                 }
             });
         });

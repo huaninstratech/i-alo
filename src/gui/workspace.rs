@@ -1622,6 +1622,8 @@ impl ZaloGuiApp {
                     ToggleAi(String, String, bool, bool),
                     /// Summarize the thread with AI (asks for consent first when needed).
                     Summarize(String),
+                    /// Open the customer-tag dialog: (thread, name).
+                    EditTag(String, String),
                 }
                 let mut pending_ctx_action: Option<ThreadCtxAction> = None;
                 let now_unix = crate::login::unix_now() as i64;
@@ -2133,6 +2135,24 @@ impl ZaloGuiApp {
                                 {
                                     pending_ctx_action =
                                         Some(ThreadCtxAction::Summarize(tid_cl.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new("Gắn tag khách hàng…")
+                                                .size(13.5)
+                                                .color(pal.text_primary),
+                                        )
+                                        .frame(false)
+                                        .min_size(Vec2::new(195.0, 28.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    pending_ctx_action = Some(ThreadCtxAction::EditTag(
+                                        tid_cl.clone(),
+                                        tname_cl.clone(),
+                                    ));
                                     ui.close_menu();
                                 }
 
@@ -2668,6 +2688,9 @@ impl ZaloGuiApp {
                         }
                         ThreadCtxAction::Summarize(tid) => {
                             self.request_ai_summary(tid);
+                        }
+                        ThreadCtxAction::EditTag(tid, name) => {
+                            self.open_tag_dialog(tid, name);
                         }
                         ThreadCtxAction::SetLabel(tid, lbl_opt) => {
                             self.settings.ai_labeled_threads.retain(|id| id != &tid);
@@ -9425,6 +9448,7 @@ impl ZaloGuiApp {
         self.render_settings_modal(ctx, pal);
         self.render_ai_consent_dialog(ctx, pal);
         self.render_ai_summary_window(ctx, pal);
+        self.render_tag_dialog(ctx, pal);
 
         if let Some((del_idx, del_tid, del_name, del_is_group, del_last_id)) =
             self.pending_delete_thread.clone()

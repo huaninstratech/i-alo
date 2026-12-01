@@ -81,6 +81,7 @@ Chỉ trả về MỘT đối tượng JSON, không kèm chữ nào khác:
  \"new_tasks\": [{\"title\": \"...\", \"detail\": \"...\", \"category\": \"reply|deadline|meeting|payment|deliver|follow_up|other\",
    \"priority\": 1, \"due_at\": \"2026-12-05T17:00:00+07:00\" | null, \"confidence\": 0.0, \"source_refs\": [\"m1\"], \"requested_by\": \"tên người nhờ\"}],
  \"completed\": [{\"task_ref\": \"t1\", \"evidence_ref\": \"m3\"}]}
+Tin có \"mentions_me\": true là tin nhắc thẳng tên TÔI (@tên hoặc @All): yêu cầu trong tin đó là việc của TÔI.
 Quy tắc: title ngắn gọn tiếng Việt, tối đa 120 ký tự; priority 1 = cao, 3 = thấp; chỉ đặt due_at khi tin nhắn nêu rõ thời hạn, tính theo \"now\"; source_refs là mã tin trong new_messages; không lặp lại việc đã có trong open_tasks; không đề xuất gửi tin nhắn; nếu không có việc nào thì new_tasks là [].";
 
 /// AI settings the worker needs; the API key is resolved separately from the credential store.
@@ -91,6 +92,8 @@ pub struct AiRuntimeConfig {
     pub base_url: String,
     pub model: String,
     pub max_calls_per_hour: u32,
+    /// Display name of the signed-in account, used to spot `@mentions` of the user.
+    pub self_name: String,
 }
 
 static RUNTIME_CONFIG: Mutex<Option<AiRuntimeConfig>> = Mutex::new(None);
@@ -132,6 +135,8 @@ pub struct PromptMessage {
     pub text: String,
     pub ts_ms: i64,
     pub is_outgoing: bool,
+    /// The message @mentions the account (see [`text_mentions`]).
+    pub mentions_me: bool,
 }
 
 /// An open task of the thread, shown to the model so it can mark it done.
@@ -262,12 +267,16 @@ pub fn build_prompt(input: &PromptInput) -> BuiltPrompt {
         .map(|(i, m)| {
             let r = format!("m{}", i + 1);
             refs.messages.insert(r.clone(), m.msg_id.clone());
-            json!({
+            let mut entry = json!({
                 "ref": r,
                 "from": speaker(m),
                 "time": local_time(m.ts_ms),
                 "text": clip(&m.text, MAX_MESSAGE_CHARS),
-            })
+            });
+            if m.mentions_me {
+                entry["mentions_me"] = Value::Bool(true);
+            }
+            entry
         })
         .collect();
     let payload = json!({
@@ -700,6 +709,7 @@ fn read_messages(
             text: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
             ts_ms: r.get(3)?,
             is_outgoing: r.get::<_, i64>(4)? != 0,
+            mentions_me: false,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -836,6 +846,9 @@ pub struct RunCommit<'a> {
     pub prompt_tokens: Option<u64>,
     pub completion_tokens: Option<u64>,
     pub now_ms: i64,
+    /// Account display name; a new task is flagged `is_mention` when a source message
+    /// @mentions it. Empty disables the name match (`@All` still counts).
+    pub self_name: &'a str,
 }
 
 /// Store a run's tasks, completions, label and cursor in one transaction.
@@ -874,11 +887,28 @@ pub fn commit_run(conn: &Connection, c: &RunCommit<'_>) -> Result<CommitResult> 
         if !existing.insert(key.clone()) {
             continue;
         }
+        let mut is_mention = false;
+        for msg_id in &t.source_msg_ids {
+            let text: Option<String> = tx
+                .query_row(
+                    "SELECT text FROM messages
+                     WHERE msg_id = ?1 AND thread_id = ?2 AND is_outgoing = 0",
+                    params![msg_id, c.thread_id],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .optional()?
+                .flatten();
+            if text.is_some_and(|text| text_mentions(&text, c.self_name)) {
+                is_mention = true;
+                break;
+            }
+        }
         tx.execute(
             "INSERT INTO ai_tasks (task_id, thread_id, title, detail, category, priority, status,
                  due_at_ms, confidence, created_by, model, source_msg_ids, requested_by,
-                 dedupe_key, created_at_ms, updated_at_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'open', ?7, ?8, 'ai', ?9, ?10, ?11, ?12, ?13, ?13)",
+                 dedupe_key, created_at_ms, updated_at_ms, is_mention)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'open', ?7, ?8, 'ai', ?9, ?10, ?11, ?12, ?13, ?13,
+                 ?14)",
             params![
                 random_id("ait_")?,
                 c.thread_id,
@@ -893,6 +923,7 @@ pub fn commit_run(conn: &Connection, c: &RunCommit<'_>) -> Result<CommitResult> 
                 t.requested_by,
                 key,
                 c.now_ms,
+                is_mention,
             ],
         )?;
         result.inserted += 1;
@@ -1033,6 +1064,79 @@ pub fn record_failure(
     )
 }
 
+/// Longest customer tag kept, in characters.
+pub const MAX_TAG_CHARS: usize = 40;
+
+/// Tag as stored: trimmed, inner whitespace collapsed, capped at [`MAX_TAG_CHARS`].
+pub fn normalize_tag(raw: &str) -> String {
+    raw.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_TAG_CHARS)
+        .collect()
+}
+
+/// Set the customer tag of a conversation; an empty tag removes it. Several conversations may
+/// share one tag, which is how the tasks of one customer's Zalo groups are gathered.
+///
+/// # Errors
+/// Returns an error when the write fails.
+pub fn set_thread_tag(conn: &Connection, thread_id: &str, tag: &str, now_ms: i64) -> Result<()> {
+    let tag = normalize_tag(tag);
+    if tag.is_empty() {
+        conn.execute(
+            "DELETE FROM thread_tags WHERE thread_id = ?1",
+            params![thread_id],
+        )?;
+    } else {
+        conn.execute(
+            "INSERT INTO thread_tags (thread_id, tag, updated_at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT(thread_id) DO UPDATE SET tag = excluded.tag,
+                 updated_at_ms = excluded.updated_at_ms",
+            params![thread_id, tag, now_ms],
+        )?;
+    }
+    Ok(())
+}
+
+/// Every tagged conversation as `(thread_id, tag)`.
+///
+/// # Errors
+/// Returns an error when the query fails.
+pub fn thread_tags(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt =
+        conn.prepare("SELECT thread_id, tag FROM thread_tags ORDER BY tag LIMIT 2000")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn contains_at_word_end(haystack: &str, needle: &str) -> bool {
+    haystack.match_indices(needle).any(|(i, _)| {
+        let next = haystack[i + needle.len()..].chars().next();
+        !matches!(next, Some(c) if c.is_alphanumeric())
+    })
+}
+
+/// Whether `text` @mentions the account: `@All`, or `@` followed by the first words of
+/// `self_name` (up to three). Zalo writes a mention into the text as `@Name`, and members are
+/// often mentioned by a shorter form of their display name.
+pub fn text_mentions(text: &str, self_name: &str) -> bool {
+    let lower = text.to_lowercase();
+    if contains_at_word_end(&lower, "@all") {
+        return true;
+    }
+    let words: Vec<String> = self_name
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    if words.is_empty() {
+        return false;
+    }
+    let needle = format!("@{}", words[..words.len().min(3)].join(" "));
+    contains_at_word_end(&lower, &needle)
+}
+
 /// One task as the GUI lists it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AiTaskRow {
@@ -1051,13 +1155,73 @@ pub struct AiTaskRow {
     pub requested_by: String,
     pub is_reviewed: bool,
     pub created_at_ms: i64,
+    /// The user moved this open task to "Đang làm".
+    pub is_started: bool,
+    /// A source message @mentions the account.
+    pub is_mention: bool,
+    /// Customer tag of the task's conversation; empty when the conversation has none.
+    pub tag: String,
+}
+
+impl AiTaskRow {
+    /// Group the task is counted under: its customer tag, or the conversation itself.
+    pub fn group_label(&self) -> &str {
+        if !self.tag.is_empty() {
+            &self.tag
+        } else if !self.thread_name.is_empty() {
+            &self.thread_name
+        } else {
+            &self.thread_id
+        }
+    }
+}
+
+/// Kanban column of a task on the Công việc board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TaskColumn {
+    Todo,
+    Doing,
+    Done,
+    Dismissed,
+}
+
+impl TaskColumn {
+    /// Board order, left to right.
+    pub const ALL: [TaskColumn; 4] = [
+        TaskColumn::Todo,
+        TaskColumn::Doing,
+        TaskColumn::Done,
+        TaskColumn::Dismissed,
+    ];
+
+    /// Column a task sits in: open tasks split on `is_started`, closed ones on `status`.
+    pub fn of(task: &AiTaskRow) -> Self {
+        match task.status.as_str() {
+            "done" => TaskColumn::Done,
+            "dismissed" => TaskColumn::Dismissed,
+            _ if task.is_started => TaskColumn::Doing,
+            _ => TaskColumn::Todo,
+        }
+    }
+
+    /// Vietnamese column title.
+    pub fn label(self) -> &'static str {
+        match self {
+            TaskColumn::Todo => "Cần làm",
+            TaskColumn::Doing => "Đang làm",
+            TaskColumn::Done => "Xong",
+            TaskColumn::Dismissed => "Bỏ qua",
+        }
+    }
 }
 
 const TASK_ROW_SQL: &str =
     "SELECT t.task_id, t.thread_id, COALESCE(th.name, ''), t.title, t.detail,
         t.category, t.priority, t.status, t.due_at_ms, t.confidence, t.created_by,
-        t.source_msg_ids, t.requested_by, t.is_reviewed, t.created_at_ms
-    FROM ai_tasks t LEFT JOIN threads th ON th.thread_id = t.thread_id";
+        t.source_msg_ids, t.requested_by, t.is_reviewed, t.created_at_ms, t.is_started,
+        t.is_mention, COALESCE(tg.tag, '')
+    FROM ai_tasks t LEFT JOIN threads th ON th.thread_id = t.thread_id
+        LEFT JOIN thread_tags tg ON tg.thread_id = t.thread_id";
 
 fn task_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AiTaskRow> {
     let sources: String = r.get(11)?;
@@ -1081,6 +1245,9 @@ fn task_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AiTaskRow> {
         requested_by: r.get(12)?,
         is_reviewed: r.get::<_, i64>(13)? != 0,
         created_at_ms: r.get(14)?,
+        is_started: r.get::<_, i64>(15)? != 0,
+        is_mention: r.get::<_, i64>(16)? != 0,
+        tag: r.get(17)?,
     })
 }
 
@@ -1135,6 +1302,8 @@ pub enum AiTaskChange {
     Reopen,
     SetDue(Option<i64>),
     MarkReviewed,
+    /// Drop the task into a Kanban column.
+    MoveTo(TaskColumn),
 }
 
 /// Apply a user change; reopening keeps the task's history, a new due date re-arms the reminder.
@@ -1180,6 +1349,21 @@ pub fn update_task(
                 params![task_id],
             )?;
         }
+        AiTaskChange::MoveTo(column) => {
+            let (status, is_started) = match column {
+                TaskColumn::Todo => ("open", Some(0)),
+                TaskColumn::Doing => ("open", Some(1)),
+                TaskColumn::Done => ("done", None),
+                TaskColumn::Dismissed => ("dismissed", None),
+            };
+            let closed_at = (status != "open").then_some(now_ms);
+            conn.execute(
+                "UPDATE ai_tasks SET status = ?2, is_started = COALESCE(?3, is_started),
+                     closed_at_ms = ?4, updated_at_ms = ?5, is_reviewed = 1
+                 WHERE task_id = ?1",
+                params![task_id, status, is_started, closed_at, now_ms],
+            )?;
+        }
     }
     Ok(())
 }
@@ -1208,10 +1392,11 @@ pub fn session_id_for(thread_id: &str) -> String {
 fn prepare_runs(
     db_path: &str,
     host: &str,
-    max_calls_per_hour: u32,
+    cfg: &AiRuntimeConfig,
     forced: Option<&str>,
     now_ms: i64,
 ) -> Result<(Vec<PreparedRun>, Option<String>)> {
+    let max_calls_per_hour = cfg.max_calls_per_hour;
     let store = crate::store::MessageStore::open(db_path)?;
     let conn = store.connection();
     let used = runs_since(conn, now_ms - 3_600_000)?;
@@ -1241,13 +1426,16 @@ fn prepare_runs(
     due.sort_by_key(|(f, st)| (!*f, st.last_run_at_ms));
     let mut runs = Vec::new();
     for (_, st) in due.into_iter().take(MAX_THREADS_PER_TICK.min(budget)) {
-        let batch = take_within_budget(messages_after(
+        let mut batch = take_within_budget(messages_after(
             conn,
             &st.thread_id,
             st.cursor_ts_ms,
             &st.cursor_msg_id,
             MAX_NEW_MESSAGES,
         )?);
+        for m in &mut batch {
+            m.mentions_me = !m.is_outgoing && text_mentions(&m.text, &cfg.self_name);
+        }
         let Some(last) = batch.last() else {
             continue;
         };
@@ -1575,16 +1763,8 @@ pub async fn run_tick(
     let host = crate::llm::endpoint_host(&ep);
     let prep = {
         let (db, host, forced) = (db_path.clone(), host.clone(), forced.clone());
-        blocking(move || {
-            prepare_runs(
-                &db,
-                &host,
-                cfg.max_calls_per_hour,
-                forced.as_deref(),
-                now_ms,
-            )
-        })
-        .await
+        let cfg_c = cfg.clone();
+        blocking(move || prepare_runs(&db, &host, &cfg_c, forced.as_deref(), now_ms)).await
     };
     let runs = match prep {
         Ok((runs, status)) => {
@@ -1612,6 +1792,7 @@ pub async fn run_tick(
                 let msg_count = run.input.new_messages.len();
                 let prompt_chars = prompt.user.chars().count();
                 let batch_end = run.batch_end.clone();
+                let self_name = cfg.self_name.clone();
                 let committed = blocking(move || {
                     let store = crate::store::MessageStore::open(&db)?;
                     commit_run(
@@ -1627,6 +1808,7 @@ pub async fn run_tick(
                             prompt_tokens,
                             completion_tokens,
                             now_ms,
+                            self_name: &self_name,
                         },
                     )
                 })

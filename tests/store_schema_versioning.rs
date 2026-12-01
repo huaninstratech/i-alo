@@ -97,3 +97,33 @@ fn memory_database_reaches_current_schema() {
     let store = MessageStore::open(":memory:").unwrap();
     drop(store);
 }
+
+#[test]
+fn version_four_database_gains_kanban_columns_and_keeps_its_tasks() {
+    let db = TempDb::new();
+    drop(MessageStore::open(db.path()).unwrap());
+    {
+        // Rebuild the pre-Kanban shape: schema 4 had neither column nor `thread_tags`.
+        let conn = rusqlite::Connection::open(&db.0).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE ai_tasks DROP COLUMN is_started;
+             ALTER TABLE ai_tasks DROP COLUMN is_mention;
+             DROP TABLE thread_tags;
+             INSERT INTO ai_tasks (task_id, thread_id, title, created_by, dedupe_key,
+                 created_at_ms, updated_at_ms)
+             VALUES ('t1', 'g1', 'Gửi báo giá', 'ai', 'k', 1, 1);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 4).unwrap();
+    }
+    let store = MessageStore::open(db.path()).unwrap();
+    assert_eq!(db.user_version(), CURRENT_SCHEMA_VERSION);
+    let tasks = zalo_rust::ai_tasks::list_tasks(store.connection(), 2).unwrap();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].title, "Gửi báo giá");
+    assert!(!tasks[0].is_started && !tasks[0].is_mention);
+    assert!(tasks[0].tag.is_empty());
+    assert!(zalo_rust::ai_tasks::thread_tags(store.connection())
+        .unwrap()
+        .is_empty());
+}
