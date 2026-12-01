@@ -7,6 +7,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+/// Whether this build may discover or install releases from the upstream GitHub repository.
+///
+/// Off in this fork (ADR 0005): upstream releases are built by a third party, and installing
+/// one replaces this build with code that lacks its patches. While off, no update request is
+/// sent and no release asset is downloaded.
+pub const UPSTREAM_RELEASES_ENABLED: bool = false;
+
+/// Reason shown in the GUI, TUI and `--check-update` while upstream releases are off.
+pub const UPSTREAM_RELEASES_DISABLED_REASON: &str =
+    "bản này đã tắt kiểm tra và tải cập nhật từ GitHub gốc (ctdoteam1110/ctdozlite); muốn cập nhật, hãy build lại từ mã nguồn của bạn";
+
 /// Resource limits for one release asset.
 #[derive(Clone, Copy)]
 pub struct DownloadLimits {

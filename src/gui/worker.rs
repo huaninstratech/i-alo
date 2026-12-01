@@ -1854,7 +1854,7 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                 }
 
                 // 3) Periodic GitHub Releases API update checker (polls every 30 minutes)
-                {
+                if crate::updater::UPSTREAM_RELEASES_ENABLED {
                     let gui_tx_upd = gui_tx.clone();
                     let ctx_upd = egui_ctx.clone();
                     tokio::spawn(async move {
@@ -5487,6 +5487,9 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
 const GITHUB_REPO: &str = "ctdoteam1110/ctdozlite";
 
 pub(crate) async fn fetch_github_latest_release() -> Result<UpdateCheckResult, String> {
+    if !crate::updater::UPSTREAM_RELEASES_ENABLED {
+        return Err(crate::updater::UPSTREAM_RELEASES_DISABLED_REASON.to_string());
+    }
     let current_ver = env!("CARGO_PKG_VERSION").to_string();
     let client = reqwest::Client::builder()
         .user_agent(format!("ctdozlite/{current_ver}"))
@@ -5601,6 +5604,9 @@ async fn apply_github_release_update(
     gui_tx: &GuiTx,
     ctx: &egui::Context,
 ) -> Result<bool, String> {
+    if !crate::updater::UPSTREAM_RELEASES_ENABLED {
+        return Err(crate::updater::UPSTREAM_RELEASES_DISABLED_REASON.to_string());
+    }
     let client = reqwest::Client::builder()
         .user_agent(format!("ctdozlite/{target_version}"))
         .timeout(Duration::from_secs(240))

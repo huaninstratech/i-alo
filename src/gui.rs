@@ -2432,7 +2432,14 @@ impl ZaloGuiApp {
             update_checking: false,
             update_downloading: false,
             update_progress: None,
-            update_status: String::new(),
+            update_status: if crate::updater::UPSTREAM_RELEASES_ENABLED {
+                String::new()
+            } else {
+                format!(
+                    "⚠️ Không kiểm tra được cập nhật: {}",
+                    crate::updater::UPSTREAM_RELEASES_DISABLED_REASON
+                )
+            },
             update_info: None,
             update_modal_open: false,
             update_banner_dismissed: false,
@@ -2548,7 +2555,9 @@ impl ZaloGuiApp {
             } else {
                 let _ = wtx.send(WorkerCmd::RequestQr);
             }
-            let _ = wtx.send(WorkerCmd::CheckForUpdates { silent: true });
+            if crate::updater::UPSTREAM_RELEASES_ENABLED {
+                let _ = wtx.send(WorkerCmd::CheckForUpdates { silent: true });
+            }
         }
         app
     }

@@ -408,3 +408,25 @@ fn deferred_portable_unwind_restores_original() {
     assert_eq!(fs::read(&destination).unwrap(), b"old executable");
     assert_eq!(fs::read_dir(&sandbox.0).unwrap().count(), 1);
 }
+
+#[tokio::test]
+async fn update_check_is_refused_without_network_when_upstream_releases_disabled() {
+    let started = std::time::Instant::now();
+    let err = zalo_rust::gui::check_github_release_cli()
+        .await
+        .err()
+        .expect("upstream update check must be refused");
+    assert_eq!(err, zalo_rust::updater::UPSTREAM_RELEASES_DISABLED_REASON);
+    assert!(started.elapsed() < Duration::from_secs(1));
+}
+
+#[test]
+fn check_update_cli_reports_disabled_upstream_releases() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ctdozlite"))
+        .arg("--check-update")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(zalo_rust::updater::UPSTREAM_RELEASES_DISABLED_REASON));
+}
