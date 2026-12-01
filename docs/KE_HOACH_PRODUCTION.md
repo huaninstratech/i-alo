@@ -1,4 +1,4 @@
-# KẾ HOẠCH HOÀN THIỆN PRODUCTION — `ctdozlite` (`zalo-rust`)
+# KẾ HOẠCH HOÀN THIỆN PRODUCTION — `i-alo` (`zalo-rust`)
 
 Tài liệu này tổng hợp lộ trình đưa `zalo-rust` từ bản Prototype lên bản **Production Desktop Client** ổn định để sử dụng hàng ngày thay thế Zalo PC chính thức.
 

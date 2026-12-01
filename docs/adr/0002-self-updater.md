@@ -19,13 +19,13 @@
        "tag_name": "v0.1.0",
        "published_at": "2026-04-19T00:00:00Z",
        "repository": "https://github.com/ctdoteam1110/ctdozlite",
-       "release_url": "https://github.com/ctdoteam1110/ctdozlite/releases/tag/v0.1.0",
+       "release_url": "https://github.com/huaninstratech/i-alo/releases/tag/v0.1.0",
        "assets": [
          {
-           "name": "ctdozlite-0.0.3-macos-arm64.dmg",
+           "name": "i-alo-0.0.3-macos-arm64.dmg",
            "sha256": "<64-hex>",
            "size": 12345678,
-           "browser_download_url": "https://github.com/ctdoteam1110/ctdozlite/releases/download/v0.1.0/ctdozlite-0.0.3-macos-arm64.dmg"
+           "browser_download_url": "https://github.com/huaninstratech/i-alo/releases/download/v0.1.0/i-alo-0.0.3-macos-arm64.dmg"
          }
        ]
      }

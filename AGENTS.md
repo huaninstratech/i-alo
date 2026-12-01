@@ -4,9 +4,9 @@ Operating guide for AI agents and humans working in this repository.
 
 ## Project
 
-`ctdozlite` (`zalo-rust`) is a native Zalo desktop client written in Rust: `egui` GUI, `ratatui` TUI, a Tokio worker for network I/O, and a local SQLite message store. No Node.js, no Electron, no Chromium.
+`i-alo` (`zalo-rust`) is a native Zalo desktop client written in Rust: `egui` GUI, `ratatui` TUI, a Tokio worker for network I/O, and a local SQLite message store. No Node.js, no Electron, no Chromium.
 
-- Repository: <https://github.com/ctdoteam1110/ctdozlite>
+- Repository: <https://github.com/huaninstratech/i-alo>
 - Rust 1.75+ / edition 2021
 - Product docs are Vietnamese (`docs/`, `README.md`); engineering standards are English (`docs/standards/`)
 

@@ -42,7 +42,7 @@ side and sender sharing one id into a single grid bubble
 
 ## Verification
 
-- 2026-11-09: several photos sent from ctdozlite rendered as one album on the
+- 2026-11-09: several photos sent from i-alo rendered as one album on the
   official Zalo mobile client (manual check by the contributor).
 - Not yet confirmed against a Zalo PC capture. Photos stored before this change
   lack `media_group` in `raw_json` and keep rendering one by one.

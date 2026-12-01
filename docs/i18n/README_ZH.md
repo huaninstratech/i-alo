@@ -1,11 +1,11 @@
-# ctdozlite
+# i-alo
 
 **[Tiếng Việt](../../README.md)** · **[English](README_EN.md)** · **[한국어](README_KO.md)** · **[日本語](README_JA.md)** · **[简体中文](README_ZH.md)**
 
 一个完全使用 Rust (`eframe`/`egui` + `ratatui`) 编写的极轻量 Zalo 桌面客户端。直接与 Zalo Web/PC API 及 WebSocket 服务通信，不依赖 Electron 或 Chromium。
 
 - **项目官网 (主页与快速下载):** [https://ctdozlite.ctdo.net/](https://ctdozlite.ctdo.net/)
-- **预构建安装包 (GitHub Releases):** [https://github.com/ctdoteam1110/ctdozlite/releases](https://github.com/ctdoteam1110/ctdozlite/releases)
+- **预构建安装包 (GitHub Releases):** [https://github.com/huaninstratech/i-alo/releases](https://github.com/huaninstratech/i-alo/releases)
 - **文档与故障排除:** [功能与限制说明](../TINH_NANG.md) · [已知问题](../DA_BIET.md) · [故障排除指南](../KHAC_PHUC_SU_CO.md)
 
 ---
@@ -22,25 +22,25 @@
 
 ## 📥 下载与安装
 
-请前往 [GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases) 下载适合您操作系统的预构建版本：
+请前往 [GitHub Releases](https://github.com/huaninstratech/i-alo/releases) 下载适合您操作系统的预构建版本：
 
 | 操作系统 | 安装包类型 | 安装说明 |
 | :--- | :--- | :--- |
-| **Windows** | `.exe` 安装程序 / 便携版 `.zip` | 运行安装程序或解压后直接执行 `ctdozlite.exe` |
-| **macOS** | Universal `.dmg` (支持 M 系列及 Intel) | 打开 `.dmg` 文件，将 `ctdozlite.app` 拖入 `/Applications` |
+| **Windows** | `.exe` 安装程序 / 便携版 `.zip` | 运行安装程序或解压后直接执行 `i-alo.exe` |
+| **macOS** | Universal `.dmg` (支持 M 系列及 Intel) | 打开 `.dmg` 文件，将 `i-alo.app` 拖入 `/Applications` |
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | 通过包管理器安装，或赋予 `chmod +x` 权限后直接运行 |
 
 ### 命令行参数
 
 | 参数 | 功能说明 | 使用示例 |
 | :--- | :--- | :--- |
-| `--data-dir <PATH>` | 指定会话、数据库、缓存与日志存储的绝对或相对目录 | `ctdozlite --data-dir ./my-data --gui` |
-| `--print-data-dir` | 输出当前解析生效的数据目录路径并退出 | `ctdozlite --print-data-dir` |
-| `--gui` | 以图形界面 GUI 模式启动（默认） | `ctdozlite --gui` |
-| `--tui` | 以终端控制台 TUI 模式启动 | `ctdozlite --tui` |
-| `--qr` | 启动 TUI 模式时立即请求并渲染登录二维码 | `ctdozlite --tui --qr` |
-| `--logout` | 清除本地保存的登录凭据并退出 | `ctdozlite --logout` |
-| `--version` / `-V` | 查看版本信息并直接退出（不创建数据文件夹） | `ctdozlite --version` |
+| `--data-dir <PATH>` | 指定会话、数据库、缓存与日志存储的绝对或相对目录 | `i-alo --data-dir ./my-data --gui` |
+| `--print-data-dir` | 输出当前解析生效的数据目录路径并退出 | `i-alo --print-data-dir` |
+| `--gui` | 以图形界面 GUI 模式启动（默认） | `i-alo --gui` |
+| `--tui` | 以终端控制台 TUI 模式启动 | `i-alo --tui` |
+| `--qr` | 启动 TUI 模式时立即请求并渲染登录二维码 | `i-alo --tui --qr` |
+| `--logout` | 清除本地保存的登录凭据并退出 | `i-alo --logout` |
+| `--version` / `-V` | 查看版本信息并直接退出（不创建数据文件夹） | `i-alo --version` |
 
 ---
 
@@ -54,14 +54,14 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+git clone https://github.com/huaninstratech/i-alo.git
+cd i-alo
 
 # 编译优化发布版本
 cargo build --release
 
 # 运行客户端
-./target/release/ctdozlite --gui
+./target/release/i-alo --gui
 ```
 
 ---
@@ -87,7 +87,7 @@ cargo build --release
 
 ## 🙏 致谢
 
-`ctdozlite` 由衷感谢 **VNG Corporation** 及 **Zalo** 开发团队，他们打造了这一服务越南数千万用户的优秀即时通讯平台。
+`i-alo` 由衷感谢 **VNG Corporation** 及 **Zalo** 开发团队，他们打造了这一服务越南数千万用户的优秀即时通讯平台。
 
 ### 关于本项目的目的
 

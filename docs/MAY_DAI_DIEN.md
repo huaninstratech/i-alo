@@ -32,13 +32,13 @@ Nếu máy đại diện dùng `--data-dir`, thêm cùng `--data-dir` vào mọi
 Dùng một thư mục dữ liệu **riêng** cho chế độ client (i-alo từ chối ghi đè thư mục đang có phiên Zalo của chính nó):
 
 ```powershell
-i-alo --data-dir "$env:LOCALAPPDATA\ctdozlite-client" --gateway-join http://100.64.0.13:17900 --pair-code 12345678
+i-alo --data-dir "$env:LOCALAPPDATA\i-alo-client" --gateway-join http://100.64.0.13:17900 --pair-code 12345678
 ```
 
 Sau đó mở ứng dụng với cùng thư mục:
 
 ```powershell
-i-alo --data-dir "$env:LOCALAPPDATA\ctdozlite-client"
+i-alo --data-dir "$env:LOCALAPPDATA\i-alo-client"
 ```
 
 Cửa sổ dòng lệnh sẽ báo `Chế độ client: mọi yêu cầu Zalo đi qua máy đại diện …`.

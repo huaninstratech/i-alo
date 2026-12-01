@@ -15,7 +15,7 @@ Tài liệu tóm tắt các tùy chọn dòng lệnh, thao tác trên giao diệ
 | `--tui` | Chạy chế độ giao diện dòng lệnh trong terminal. | `i-alo --tui` |
 | `--qr` | Yêu cầu tạo mã QR đăng nhập ngay khi khởi động TUI. | `i-alo --tui --qr` |
 | `--dev` | Bật thanh công cụ Dev Inspector để xem log mạng và payload giải mã. | `i-alo --gui --dev` |
-| `--api-port <PORT>` | Mở Local HTTP REST API trên `127.0.0.1:<PORT>` (hoặc biến môi trường `CTDOZLITE_API_PORT`). | `i-alo --gui --api-port 8765` |
+| `--api-port <PORT>` | Mở Local HTTP REST API trên `127.0.0.1:<PORT>` (hoặc biến môi trường `I_ALO_API_PORT`). | `i-alo --gui --api-port 8765` |
 | `--mcp` | Chạy máy chủ Model Context Protocol (JSON-RPC 2.0 trên stdio). | `i-alo --mcp` |
 | `--logout` | Xóa phiên đăng nhập hiện tại (`session.json`) rồi thoát. | `i-alo --logout` |
 | `--phone <SỐ>` | Điền sẵn số điện thoại khi thử đăng nhập bằng mật khẩu. | `i-alo --tui --phone 0912345678` |
@@ -29,8 +29,8 @@ Thư mục dữ liệu mặc định (phiên đăng nhập, lịch sử tin nh�
 
 | Hệ điều hành | Thư mục mặc định |
 | :--- | :--- |
-| macOS | `~/Library/Application Support/ctdozlite` |
-| Linux | `$XDG_DATA_HOME/ctdozlite`, nếu không đặt thì `~/.local/share/ctdozlite` |
+| macOS | `~/Library/Application Support/i-alo` |
+| Linux | `$XDG_DATA_HOME/i-alo`, nếu không đặt thì `~/.local/share/i-alo` |
 | Windows | Thư mục làm việc hiện tại (như cũ) |
 
 Vì vậy mở app từ menu ứng dụng hay từ terminal ở bất kỳ thư mục nào đều dùng chung một bộ dữ liệu. `--profile <tên>` dùng thư mục con `profiles/<tên>`. `--data-dir` ghi đè mọi lựa chọn trên. Thư mục mặc định trên macOS/Linux và thư mục chỉ định bằng `--data-dir` có quyền `0700` trên Unix. Nếu thư mục không ghi được, chương trình báo lỗi trước khi mở dữ liệu.

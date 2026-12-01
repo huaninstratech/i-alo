@@ -1,11 +1,11 @@
-# ctdozlite
+# i-alo
 
 **[Tiếng Việt](../../README.md)** · **[English](README_EN.md)** · **[한국어](README_KO.md)** · **[日本語](README_JA.md)** · **[简体中文](README_ZH.md)**
 
 ElectronやChromiumを使用せず、Rust（`eframe`/`egui` + `ratatui`）を用いてZalo Web/PC APIおよびWebSocketと直接通信する、超軽量な純Rust製Zaloデスクトップクライアントです。
 
 - **プロジェクト公式サイト（ダウンロード）:** [https://ctdozlite.ctdo.net/](https://ctdozlite.ctdo.net/)
-- **公式リリースパッケージ:** [https://github.com/ctdoteam1110/ctdozlite/releases](https://github.com/ctdoteam1110/ctdozlite/releases)
+- **公式リリースパッケージ:** [https://github.com/huaninstratech/i-alo/releases](https://github.com/huaninstratech/i-alo/releases)
 - **ドキュメント・トラブルシューティング:** [機能と制限事項](../TINH_NANG.md) · [既知の問題](../DA_BIET.md) · [トラブルシューティング](../KHAC_PHUC_SU_CO.md)
 
 ---
@@ -22,25 +22,25 @@ ElectronやChromiumを使用せず、Rust（`eframe`/`egui` + `ratatui`）を用
 
 ## 📥 ダウンロードとインストール
 
-[GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases)からビルド済みバイナリを入手できます:
+[GitHub Releases](https://github.com/huaninstratech/i-alo/releases)からビルド済みバイナリを入手できます:
 
 | OS | パッケージ形式 | インストール手順 |
 | :--- | :--- | :--- |
-| **Windows** | `.exe` インストーラー / ポータブル `.zip` | インストーラーを実行するか、展開して `ctdozlite.exe` を起動 |
-| **macOS** | Universal `.dmg`（Apple SiliconおよびIntel） | `.dmg` を開き、`ctdozlite.app` を `/Applications` へドラッグ |
+| **Windows** | `.exe` インストーラー / ポータブル `.zip` | インストーラーを実行するか、展開して `i-alo.exe` を起動 |
+| **macOS** | Universal `.dmg`（Apple SiliconおよびIntel） | `.dmg` を開き、`i-alo.app` を `/Applications` へドラッグ |
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | パッケージマネージャーで導入するか、`chmod +x` を付与して直接実行 |
 
 ### CLIコマンドラインオプション
 
 | オプション | 説明 | 実行例 |
 | :--- | :--- | :--- |
-| `--data-dir <PATH>` | セッション、データベース、キャッシュ、ログの保存先を指定 | `ctdozlite --data-dir ./my-data --gui` |
-| `--print-data-dir` | 解決されたデータディレクトリのパスを表示して終了 | `ctdozlite --print-data-dir` |
-| `--gui` | グラフィカルUI（GUI）モードで起動（デフォルト） | `ctdozlite --gui` |
-| `--tui` | ターミナルUI（TUI）モードで起動 | `ctdozlite --tui` |
-| `--qr` | TUI起動時に直ちにログインQRコードを生成 | `ctdozlite --tui --qr` |
-| `--logout` | 保存されたセッションを破棄して終了 | `ctdozlite --logout` |
-| `--version` / `-V` | ストレージの準備を行わずにバージョンを表示して終了 | `ctdozlite --version` |
+| `--data-dir <PATH>` | セッション、データベース、キャッシュ、ログの保存先を指定 | `i-alo --data-dir ./my-data --gui` |
+| `--print-data-dir` | 解決されたデータディレクトリのパスを表示して終了 | `i-alo --print-data-dir` |
+| `--gui` | グラフィカルUI（GUI）モードで起動（デフォルト） | `i-alo --gui` |
+| `--tui` | ターミナルUI（TUI）モードで起動 | `i-alo --tui` |
+| `--qr` | TUI起動時に直ちにログインQRコードを生成 | `i-alo --tui --qr` |
+| `--logout` | 保存されたセッションを破棄して終了 | `i-alo --logout` |
+| `--version` / `-V` | ストレージの準備を行わずにバージョンを表示して終了 | `i-alo --version` |
 
 ---
 
@@ -54,14 +54,14 @@ ElectronやChromiumを使用せず、Rust（`eframe`/`egui` + `ratatui`）を用
 
 ```bash
 # リポジトリのクローン
-git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+git clone https://github.com/huaninstratech/i-alo.git
+cd i-alo
 
 # リリースビルド
 cargo build --release
 
 # GUI起動
-./target/release/ctdozlite --gui
+./target/release/i-alo --gui
 ```
 
 ---
@@ -87,7 +87,7 @@ cargo build --release
 
 ## 🙏 謝辞
 
-`ctdozlite` は、ベトナムで数千万人に利用されている優れたメッセージングプラットフォームを構築した **VNG Corporation** および **Zalo** 開発チームに深く感謝いたします。
+`i-alo` は、ベトナムで数千万人に利用されている優れたメッセージングプラットフォームを構築した **VNG Corporation** および **Zalo** 開発チームに深く感謝いたします。
 
 ### 本プロジェクトの目的
 

@@ -1,11 +1,11 @@
-# ctdozlite
+# i-alo
 
 **[Tiếng Việt](../../README.md)** · **[English](README_EN.md)** · **[한국어](README_KO.md)** · **[日本語](README_JA.md)** · **[简体中文](README_ZH.md)**
 
 A pure Rust Zalo Desktop client (`eframe`/`egui` + `ratatui`) communicating directly with Zalo Web/PC APIs and WebSocket services without Electron or Chromium.
 
 - **Project Homepage (Website & Download):** [https://ctdozlite.ctdo.net/](https://ctdozlite.ctdo.net/)
-- **Prebuilt Packages (Releases):** [https://github.com/ctdoteam1110/ctdozlite/releases](https://github.com/ctdoteam1110/ctdozlite/releases)
+- **Prebuilt Packages (Releases):** [https://github.com/huaninstratech/i-alo/releases](https://github.com/huaninstratech/i-alo/releases)
 - **Feature Matrix & Guides:** [Features & Limits](../TINH_NANG.md) · [Known Issues](../DA_BIET.md) · [Troubleshooting](../KHAC_PHUC_SU_CO.md)
 
 ---
@@ -22,25 +22,25 @@ A pure Rust Zalo Desktop client (`eframe`/`egui` + `ratatui`) communicating dire
 
 ## 📥 Download & Installation
 
-Prebuilt installers and portable binaries are available on [GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases):
+Prebuilt installers and portable binaries are available on [GitHub Releases](https://github.com/huaninstratech/i-alo/releases):
 
 | OS | Package | Instructions |
 | :--- | :--- | :--- |
-| **Windows** | `.exe` Installer / Portable `.zip` | Run installer or extract and run `ctdozlite.exe` |
-| **macOS** | Universal `.dmg` (Apple Silicon & Intel) | Open `.dmg`, drag `ctdozlite.app` to `/Applications` |
+| **Windows** | `.exe` Installer / Portable `.zip` | Run installer or extract and run `i-alo.exe` |
+| **macOS** | Universal `.dmg` (Apple Silicon & Intel) | Open `.dmg`, drag `i-alo.app` to `/Applications` |
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Install via package manager or run directly with `chmod +x` |
 
 ### CLI Options
 
 | Option | Description | Example |
 | :--- | :--- | :--- |
-| `--data-dir <PATH>` | Set custom directory for session, database, cache, and logs | `ctdozlite --data-dir ./my-data --gui` |
-| `--print-data-dir` | Print resolved data directory and exit | `ctdozlite --print-data-dir` |
-| `--gui` | Launch graphical user interface (default) | `ctdozlite --gui` |
-| `--tui` | Launch terminal user interface | `ctdozlite --tui` |
-| `--qr` | Request login QR code immediately | `ctdozlite --tui --qr` |
-| `--logout` | Clear saved session and exit | `ctdozlite --logout` |
-| `--version` / `-V` | Print version and exit without initializing storage | `ctdozlite --version` |
+| `--data-dir <PATH>` | Set custom directory for session, database, cache, and logs | `i-alo --data-dir ./my-data --gui` |
+| `--print-data-dir` | Print resolved data directory and exit | `i-alo --print-data-dir` |
+| `--gui` | Launch graphical user interface (default) | `i-alo --gui` |
+| `--tui` | Launch terminal user interface | `i-alo --tui` |
+| `--qr` | Request login QR code immediately | `i-alo --tui --qr` |
+| `--logout` | Clear saved session and exit | `i-alo --logout` |
+| `--version` / `-V` | Print version and exit without initializing storage | `i-alo --version` |
 
 ---
 
@@ -54,14 +54,14 @@ Prebuilt installers and portable binaries are available on [GitHub Releases](htt
 
 ```bash
 # Clone the repository
-git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+git clone https://github.com/huaninstratech/i-alo.git
+cd i-alo
 
 # Build optimized release binary
 cargo build --release
 
 # Run GUI
-./target/release/ctdozlite --gui
+./target/release/i-alo --gui
 ```
 
 ---
@@ -91,7 +91,7 @@ Core contributors with representative code commits in the repository:
 
 ## 🙏 Acknowledgements
 
-`ctdozlite` expresses its deepest gratitude to **VNG Corporation** and the **Zalo** development team, who built an excellent messaging platform serving tens of millions of users in Vietnam.
+`i-alo` expresses its deepest gratitude to **VNG Corporation** and the **Zalo** development team, who built an excellent messaging platform serving tens of millions of users in Vietnam.
 
 ### Purpose of this project
 

@@ -19,10 +19,10 @@ Client Zalo Desktop viết bằng Rust (`eframe`/`egui` + `ratatui`), giao tiế
 >
 > Người dùng tự chịu mọi trách nhiệm khi sử dụng phần mềm này.
 [![Website](https://img.shields.io/badge/website-ctdozlite.ctdo.net-0068FF.svg)](https://ctdozlite.ctdo.net/)
-[![Release](https://img.shields.io/github/v/release/ctdoteam1110/ctdozlite?label=release)](https://github.com/ctdoteam1110/ctdozlite/releases)
-[![CI & Release](https://github.com/ctdoteam1110/ctdozlite/actions/workflows/ci-release.yml/badge.svg)](https://github.com/ctdoteam1110/ctdozlite/actions/workflows/ci-release.yml)
+[![Release](https://img.shields.io/github/v/release/huaninstratech/i-alo?label=release)](https://github.com/huaninstratech/i-alo/releases)
+[![CI & Release](https://github.com/huaninstratech/i-alo/actions/workflows/ci-release.yml/badge.svg)](https://github.com/huaninstratech/i-alo/actions/workflows/ci-release.yml)
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange.svg)](https://www.rust-lang.org/)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue.svg)](https://github.com/ctdoteam1110/ctdozlite/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue.svg)](https://github.com/huaninstratech/i-alo/releases)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
 ![Giao diện i-alo Native trên Windows](docs/assets/demo-windows.png)
@@ -178,7 +178,7 @@ tests/ (3,115 lines across 7 integration suites — 72 tests)
 
 ## Tải bản cài đặt dựng sẵn
 
-Toàn bộ gói cài đặt cho từng hệ điều hành và bản phân phối Linux nằm tại **[GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases)**. Trang này luôn hiển thị bản mới nhất, không cần sửa link khi phát hành phiên bản tiếp theo.
+Toàn bộ gói cài đặt cho từng hệ điều hành và bản phân phối Linux nằm tại **[GitHub Releases](https://github.com/huaninstratech/i-alo/releases)**. Trang này luôn hiển thị bản mới nhất, không cần sửa link khi phát hành phiên bản tiếp theo.
 
 Hướng dẫn cài đặt chi tiết (Linux, Windows, macOS Apple Silicon `arm64` / Intel `x86_64` / Universal `.dmg`, kiểm tra SHA-256 và gỡ cài đặt): **[docs/CAI_DAT.md](docs/CAI_DAT.md)**.
 
@@ -202,7 +202,7 @@ Cài đặt *Visual Studio Build Tools* (chọn *Desktop development with C++* v
 
 ```powershell
 winget install Gyan.FFmpeg
-git clone https://github.com/ctdoteam1110/ctdozlite.git
+git clone https://github.com/huaninstratech/i-alo.git
 cd i-alo
 $env:CMAKE_POLICY_VERSION_MINIMUM = "3.5"
 cargo build --release
@@ -234,7 +234,7 @@ Cài đặt các gói thư viện hệ thống cho âm thanh (`ALSA`) và cửa 
 
 Biên dịch:
 ```bash
-git clone https://github.com/ctdoteam1110/ctdozlite.git
+git clone https://github.com/huaninstratech/i-alo.git
 cd i-alo
 CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build --release
 ```
@@ -244,7 +244,7 @@ Binary đầu ra: `target/release/i-alo`
 ```bash
 xcode-select --install
 brew install cmake ffmpeg
-git clone https://github.com/ctdoteam1110/ctdozlite.git
+git clone https://github.com/huaninstratech/i-alo.git
 cd i-alo
 cargo build --release
 ```
@@ -282,7 +282,7 @@ Binary đầu ra: `target/release/i-alo` *(Tự động liên kết tĩnh `libop
 
 ## Đóng gói đa nền tảng (CI/CD)
 
-Workflow GitHub Actions tại [`.github/workflows/ci-release.yml`](.github/workflows/ci-release.yml) tự động chạy `cargo test`, đóng gói và phát hành lên [GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases) khi đẩy tag `v*`:
+Workflow GitHub Actions tại [`.github/workflows/ci-release.yml`](.github/workflows/ci-release.yml) tự động chạy `cargo test`, đóng gói và phát hành lên [GitHub Releases](https://github.com/huaninstratech/i-alo/releases) khi đẩy tag `v*`:
 
 - **Linux (5 gói tương thích đa distro):**
   - `.deb` chuẩn (Debian 12+ / Ubuntu 22.04, 24.04+ / Mint 21+)
@@ -307,7 +307,7 @@ Quy trình phát hành:
 
 CI từ chối phát hành nếu tag không khớp `Cargo.toml` hoặc commit của tag không nằm trên `main`.
 
-Lịch sử phát hành và ghi chú thay đổi: **[GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases)**.
+Lịch sử phát hành và ghi chú thay đổi: **[GitHub Releases](https://github.com/huaninstratech/i-alo/releases)**.
 
 ---
 

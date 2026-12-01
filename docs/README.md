@@ -35,7 +35,7 @@ Bộ quy chuẩn bắt buộc cho mọi thay đổi mã nguồn, nằm tại [`d
 ## Biên dịch và chạy nhanh
 
 ```bash
-git clone https://github.com/ctdoteam1110/ctdozlite.git
+git clone https://github.com/huaninstratech/i-alo.git
 cd i-alo
 cargo build --release
 
