@@ -5,6 +5,8 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-01
+
 ### Changed (Thay đổi)
 - **Icon mới của i-alo:** bong bóng chat trắng có chữ "i" và sóng "a lô" trên nền xanh, thay biểu tượng chữ "Z" cũ. Áp dụng cho cửa sổ, thanh tác vụ, exe, trình cài Windows, gói Linux và macOS. Nguồn vector: `src/assets/app_icon.svg`.
 - **Giao diện sáng là mặc định:**
