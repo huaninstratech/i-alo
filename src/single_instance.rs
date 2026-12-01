@@ -109,7 +109,17 @@ pub fn acquire(dir: &Path) -> std::io::Result<Acquired> {
     }))
 }
 
-/// Try to become the only GUI process for `dir`. Never blocks.
+/// How long a launch waits for a lock file that another, non-GUI process holds open (an
+/// installer, antivirus scan or a previous instance that is still exiting) before it starts
+/// without the lock.
+#[cfg(windows)]
+pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Try to become the only GUI process for `dir`.
+///
+/// Returns at once unless the lock file is held without a show event, then retries for up to
+/// [`LOCK_WAIT`]. A GUI that started without the lock still publishes its show event, and a
+/// later launch that finds the event defers to it even when the lock file is free.
 ///
 /// # Errors
 /// Returns an error when the lock file cannot be opened for a reason other than another holder.
@@ -120,37 +130,47 @@ pub fn acquire(dir: &Path) -> std::io::Result<Acquired> {
     /// `ERROR_SHARING_VIOLATION`: the file is already open by the running GUI.
     const ERROR_SHARING_VIOLATION: i32 = 32;
 
-    // share_mode(0): no other open of this file is allowed while we hold it.
-    match std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .share_mode(0)
-        .open(dir.join(LOCK_FILE))
-    {
-        Ok(file) => Ok(Acquired::Primary(InstanceGuard {
-            _lock: Some(file),
-            show_event: create_show_event(dir),
-        })),
-        Err(err) if err.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => {
-            // Any process can hold the file open (antivirus, search indexer, sync tools), so the
-            // lock alone does not prove a GUI is running. Only a published show event does; the
-            // wait covers the gap between the primary taking the lock and creating the event.
-            if show_event_exists(dir, std::time::Duration::from_millis(500)) {
-                Ok(Acquired::AlreadyRunning)
-            } else {
-                crate::logger::log_error(
-                    "single_instance::acquire",
-                    "lock file held by another process; starting without the instance lock",
-                );
-                Ok(Acquired::Primary(InstanceGuard {
-                    _lock: None,
-                    show_event: 0,
-                }))
+    let deadline = std::time::Instant::now() + LOCK_WAIT;
+    loop {
+        // share_mode(0): no other open of this file is allowed while we hold it.
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(dir.join(LOCK_FILE))
+        {
+            Ok(_) if show_event_exists(dir, std::time::Duration::ZERO) => {
+                return Ok(Acquired::AlreadyRunning);
             }
+            Ok(file) => {
+                return Ok(Acquired::Primary(InstanceGuard {
+                    _lock: Some(file),
+                    show_event: create_show_event(dir),
+                }));
+            }
+            Err(err) if err.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => {
+                // Any process can hold the file open (antivirus, indexer, sync tools), so the lock
+                // alone does not prove a GUI is running. Only a published show event does; the wait
+                // covers the gap between the primary taking the lock and creating the event.
+                if show_event_exists(dir, std::time::Duration::from_millis(500)) {
+                    return Ok(Acquired::AlreadyRunning);
+                }
+                if std::time::Instant::now() >= deadline {
+                    crate::logger::log_error(
+                        "single_instance::acquire",
+                        "lock file held by another process; starting without the instance lock",
+                    );
+                    return Ok(Acquired::Primary(InstanceGuard {
+                        _lock: None,
+                        show_event: create_show_event(dir),
+                    }));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(err) => return Err(err),
         }
-        Err(err) => Err(err),
     }
 }
 

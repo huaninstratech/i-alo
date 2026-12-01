@@ -86,3 +86,73 @@ fn show_window_records_consumable_tray_wake_request_once() {
     assert!(take_show_request());
     assert!(!take_show_request());
 }
+
+/// Open the lock file the way an antivirus scan or installer might: exclusively, without
+/// publishing a show event.
+fn hold_lock_file(dir: &std::path::Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(0)
+        .open(dir.join(LOCK_FILE))
+        .unwrap()
+}
+
+fn lock_file_is_held(dir: &std::path::Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(dir.join(LOCK_FILE))
+        .is_err()
+}
+
+#[test]
+fn a_briefly_held_lock_file_is_waited_for() {
+    let dir = temp_dir("brief");
+    let holder = hold_lock_file(&dir);
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        drop(holder);
+    });
+    let Acquired::Primary(guard) = acquire(&dir).unwrap() else {
+        panic!("a launch must not defer to a lock holder without a show event");
+    };
+    release.join().unwrap();
+    assert!(
+        lock_file_is_held(&dir),
+        "the launch must take the lock once the scan lets go"
+    );
+    assert!(matches!(acquire(&dir).unwrap(), Acquired::AlreadyRunning));
+    drop(guard);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_instance_started_without_the_lock_is_still_found() {
+    let dir = temp_dir("lockless");
+    let holder = hold_lock_file(&dir);
+    let started = std::time::Instant::now();
+    let Acquired::Primary(mut guard) = acquire(&dir).unwrap() else {
+        panic!("a lock held by a non-GUI process must fail open");
+    };
+    assert!(started.elapsed() >= zalo_rust::single_instance::LOCK_WAIT);
+    let (tx, rx) = mpsc::channel();
+    guard.spawn_show_listener(move || {
+        let _ = tx.send(());
+    });
+    // The holder lets go: the lock file is free, yet the GUI above is still running.
+    drop(holder);
+    assert!(
+        matches!(acquire(&dir).unwrap(), Acquired::AlreadyRunning),
+        "a second GUI must not start on the same data folder"
+    );
+    notify_running(&dir).unwrap();
+    rx.recv_timeout(Duration::from_secs(5))
+        .expect("the lockless instance must still receive show requests");
+    drop(guard);
+    let _ = std::fs::remove_dir_all(&dir);
+}
