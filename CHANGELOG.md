@@ -5,6 +5,8 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-01
+
 ### Fixed (Sửa lỗi)
 - Mở app không khôi phục được `session.json` thì app thử lại vài lần, sau đó ghi lý do vào `sync_debug.log` thay vì im lặng chuyển sang màn hình QR.
 - **Đồng bộ tin nhắn từ điện thoại Android báo "Điện thoại báo lỗi đồng bộ":**
