@@ -503,7 +503,7 @@ Dự án ghi nhận các thành viên có đóng góp mã nguồn tiêu biểu t
 
 - Mọi tin nhắn và dữ liệu người dùng đều được lưu **cục bộ trên máy của bạn** (`zalo_history.db`, `session.json`, `threads_cache.json`).
 - Kết nối mạng mặc định duy nhất là tới hệ thống chính thức của Zalo — tương tự trình duyệt khi bạn mở `chat.zalo.me`. Dữ liệu hội thoại **không tự rời máy**; chỉ rời máy khi bạn chủ động bật một tính năng tuỳ chọn: **Trợ lý AI** (gửi nội dung hội thoại tới endpoint OpenAI-compatible bạn cấu hình — mặc định Ollama cục bộ thì không đi ra ngoài) và **Cầu nối Telegram ↔ Zalo** (chuyển nội dung/tệp qua Telegram Bot API). Bật tính năng nào thì dữ liệu của tính năng đó đi tới dịch vụ bạn chọn; app không thu qua dịch vụ trung gian nào.
-- Kiểm tra cập nhật gọi GitHub Releases API (IP/user-agent của bạn được GitHub nhìn thấy); không kèm dữ liệu hội thoại.
+- Bản này đã tắt kiểm tra cập nhật nên không gửi request nào tới GitHub ([ADR 0005](docs/adr/0005-disable-upstream-updates.md)).
 - Trang web `ctdozlite.ctdo.net` tải font từ Google Fonts (trình duyệt kết nối Google); app desktop không kết nối tới Google.
 - Với hội thoại, người gửi khác trong hội thoại không thể đồng ý trước với việc bạn bật trợ lý AI — hãy cân nhắc trước khi dùng cho hội thoại nhạy cảm.
 

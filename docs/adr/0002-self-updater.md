@@ -1,6 +1,6 @@
 # ADR 0002: Giao thức tự cập nhật và cấu trúc `latest.json` (Self-Updater Contract)
 
-- **Trạng thái:** Đã chấp nhận (Accepted)
+- **Trạng thái:** Đã chấp nhận (Accepted); nguồn phát hành GitHub gốc bị tắt bởi [ADR 0005](0005-disable-upstream-updates.md)
 - **Issues liên quan:** [#12](https://github.com/ctdoteam1110/ctdozlite/issues/12), [#29](https://github.com/ctdoteam1110/ctdozlite/issues/29)
 
 ## Bối cảnh
