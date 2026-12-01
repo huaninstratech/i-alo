@@ -598,6 +598,12 @@ pub enum WorkerCmd {
     AiRunNow {
         thread_id: String,
     },
+    /// Set (or, with an empty tag, clear) the customer tag of a conversation; answers
+    /// [`GuiEvent::AiThreadTags`] and [`GuiEvent::AiTasksLoaded`].
+    AiSetThreadTag {
+        thread_id: String,
+        tag: String,
+    },
     /// Summarize one consented thread with the configured model; answers
     /// [`GuiEvent::AiSummaryReady`].
     AiSummarize {
@@ -5382,6 +5388,24 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 run_ai_tick(&gui_tx_clone, Some(thread_id)).await;
                             });
                         }
+                        WorkerCmd::AiSetThreadTag { thread_id, tag } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let result = with_active_ai_db(|conn| {
+                                    crate::ai_tasks::set_thread_tag(
+                                        conn,
+                                        &thread_id,
+                                        &tag,
+                                        crate::ai_tasks::now_ms(),
+                                    )
+                                });
+                                if let Err(e) = result {
+                                    let _ = gui_tx_clone
+                                        .send(GuiEvent::AiStatus(format!("Không lưu được tag: {e}")));
+                                }
+                                publish_ai_state(&gui_tx_clone, true);
+                            });
+                        }
                         WorkerCmd::AiSummarize { thread_id } => {
                             let gui_tx_clone = gui_tx.clone();
                             tokio::spawn(async move {
@@ -6200,7 +6224,10 @@ fn with_active_ai_db<T>(
 fn publish_ai_state(gui_tx: &GuiTx, with_states: bool) {
     let loaded = with_active_ai_db(|conn| {
         let states = if with_states {
-            Some(crate::ai_tasks::load_thread_states(conn)?)
+            Some((
+                crate::ai_tasks::load_thread_states(conn)?,
+                crate::ai_tasks::thread_tags(conn)?,
+            ))
         } else {
             None
         };
@@ -6211,8 +6238,9 @@ fn publish_ai_state(gui_tx: &GuiTx, with_states: bool) {
     });
     match loaded {
         Ok((states, tasks)) => {
-            if let Some(states) = states {
+            if let Some((states, tags)) = states {
                 let _ = gui_tx.send(GuiEvent::AiThreadStates(states));
+                let _ = gui_tx.send(GuiEvent::AiThreadTags(tags));
             }
             let _ = gui_tx.send(GuiEvent::AiTasksLoaded(tasks));
         }

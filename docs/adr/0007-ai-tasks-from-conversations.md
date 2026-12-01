@@ -58,6 +58,15 @@ Người dùng muốn AI tự đọc các đoạn chat, phân loại hội tho�
    - Mỗi lần tóm tắt ghi một dòng `ai_runs` với `outcome = summary` và tính vào giới hạn lượt gọi mỗi giờ.
    - "Lưu vào ghi chú nhóm" chỉ ghi khi người dùng bấm, thêm xuống cuối ghi chú hiện có.
 
+10. **Tab Công việc dạng Kanban, gom theo khách hàng** (schema v5):
+   - **Cột:** Cần làm / Đang làm / Xong / Bỏ qua. "Đang làm" là cột `ai_tasks.is_started`, không phải giá trị `status` mới. Nhờ vậy việc đang làm vẫn là `open` với mọi truy vấn cũ: chống trùng, nhắc hạn, AI tự đóng việc.
+   - **Tag khách hàng:** bảng `thread_tags (thread_id, tag)`. Nhiều hội thoại dùng chung một tag. Việc lấy tag của hội thoại lúc đọc (JOIN), nên việc mới của nhóm tự vào tag, và đổi tag thì việc cũ đi theo. Hội thoại chưa gắn tag tự là một nhóm.
+   - **Nhắc tên (@mention):**
+     - Tin trong lô có `@<tên tài khoản>` hoặc `@All` được đánh dấu `"mentions_me": true` trong dữ liệu gửi AI, để AI biết đó là việc của người dùng.
+     - Việc tạo từ tin như vậy có `ai_tasks.is_mention = 1`, hiện nhãn "@ Nhắc tôi" và vào mục "@ Nhắc tên tôi".
+     - Nhận diện theo chữ trong tin (Zalo ghi mention thành `@Tên`), khớp tối đa 3 từ đầu của tên hiển thị. Lý do: danh sách `mentions` của tin không được lưu trong SQLite.
+   - Bước nâng cấp v5 kiểm tra cột trước khi thêm, nên chạy lại được.
+
 ## Hệ quả
 
 - **Tích cực:**

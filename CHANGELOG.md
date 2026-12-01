@@ -5,6 +5,18 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Added (Tính năng mới)
+- **Tab Công việc dạng Kanban:**
+  - Bố cục giống tab Tin nhắn: thanh bên trái là các nhóm việc kèm số liệu, bên phải là bảng bốn cột **Cần làm → Đang làm → Xong → Bỏ qua**.
+  - Kéo thả thẻ giữa các cột, hoặc dùng nút trên thẻ. Thẻ quá hạn có viền đỏ; lọc được theo Quá hạn / Hôm nay.
+- **Gom việc theo khách hàng bằng tag:**
+  - Gắn cùng một tag cho nhiều nhóm Zalo của một khách (chuột phải hội thoại → **Gắn tag khách hàng…**). Việc cũ và việc mới của các nhóm đó tự gom về một dòng, có đếm cần làm / đang làm / quá hạn.
+  - Hội thoại chưa gắn tag tự là một nhóm riêng.
+- **Nối với nhắc tên (@mention):** tin có `@tên bạn` hoặc `@All` được báo cho AI là việc của bạn. Việc tạo từ tin đó có nhãn **@ Nhắc tôi** và nằm trong mục **@ Nhắc tên tôi**.
+
+### Changed (Thay đổi)
+- Cơ sở dữ liệu tin nhắn lên schema 5 (thêm cột cho Kanban và bảng tag). Bản i-alo cũ hơn sẽ từ chối mở dữ liệu đã nâng cấp.
+
 ### Fixed (Sửa lỗi)
 - **AI tách công việc báo "Phản hồi AI không hợp lệ: không đọc được JSON"** khi dùng DeepSeek V4.1 Flash:
   - Đây là model suy luận: phần suy nghĩ ẩn tính chung vào `max_tokens`. Với giới hạn 2000, đôi khi model dùng hết vào suy nghĩ và không trả lời gì.

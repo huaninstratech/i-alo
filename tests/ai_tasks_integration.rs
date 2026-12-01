@@ -5,11 +5,11 @@ use rusqlite::{params, Connection};
 use zalo_rust::ai_tasks::{
     append_summary_note, build_prompt, build_summary_payload, claim_due_tasks, clean_summary,
     commit_run, dedupe_key, extract_json_object, format_due, is_due, list_tasks,
-    load_thread_states, messages_after, messages_before, newest_within_budget, open_tasks,
-    parse_and_validate, parse_due, pending_stats, preset_due_ms, record_failure, run_tick,
-    set_thread_enabled, summarize_thread, take_within_budget, update_task, AiOutput,
-    AiRuntimeConfig, AiTaskChange, DuePreset, NewTask, OpenTaskRef, PendingStats, PromptInput,
-    PromptMessage, RefMap, RunCommit,
+    load_thread_states, messages_after, messages_before, newest_within_budget, normalize_tag,
+    open_tasks, parse_and_validate, parse_due, pending_stats, preset_due_ms, record_failure,
+    run_tick, set_thread_enabled, set_thread_tag, summarize_thread, take_within_budget,
+    text_mentions, thread_tags, update_task, AiOutput, AiRuntimeConfig, AiTaskChange, DuePreset,
+    NewTask, OpenTaskRef, PendingStats, PromptInput, PromptMessage, RefMap, RunCommit, TaskColumn,
 };
 use zalo_rust::store::MessageStore;
 
@@ -23,6 +23,7 @@ fn msg(id: &str, text: &str, ts_ms: i64, out: bool) -> PromptMessage {
         text: text.into(),
         ts_ms,
         is_outgoing: out,
+        mentions_me: false,
     }
 }
 
@@ -88,6 +89,7 @@ fn commit<'a>(
         prompt_tokens: Some(100),
         completion_tokens: Some(20),
         now_ms: NOW,
+        self_name: "Lê Đức Huấn Vnbim",
     }
 }
 
@@ -468,6 +470,7 @@ fn a_forced_tick_turns_a_message_into_a_task() {
         base_url: base,
         model: "deepseek-v4.1-flash".into(),
         max_calls_per_hour: 30,
+        self_name: String::new(),
     };
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -588,6 +591,7 @@ fn summary_cfg(base: String, max_calls_per_hour: u32) -> AiRuntimeConfig {
         base_url: base,
         model: "deepseek-v4.1-flash".into(),
         max_calls_per_hour,
+        self_name: String::new(),
     }
 }
 
@@ -756,4 +760,187 @@ fn summary_reports_when_a_reasoning_model_runs_out_of_tokens() {
         "the summary asks for the larger budget"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn kanban_moves_keep_in_progress_tasks_open_for_ai() {
+    let st = store();
+    let conn = st.connection();
+    insert_message(conn, "g1", "m1", "nhờ gửi báo giá", NOW, false);
+    set_thread_enabled(conn, "g1", true, "opencode.ai", 5, NOW).unwrap();
+    let out = AiOutput {
+        new_tasks: vec![task("Gửi báo giá", "m1")],
+        ..AiOutput::default()
+    };
+    commit_run(conn, &commit("g1", "opencode.ai", &out, (NOW, "m1"))).unwrap();
+    let column = |conn: &Connection| TaskColumn::of(&list_tasks(conn, NOW).unwrap()[0]);
+    let id = list_tasks(conn, NOW).unwrap()[0].task_id.clone();
+    assert_eq!(column(conn), TaskColumn::Todo);
+
+    update_task(conn, &id, &AiTaskChange::MoveTo(TaskColumn::Doing), NOW).unwrap();
+    let row = list_tasks(conn, NOW).unwrap().remove(0);
+    assert_eq!((row.status.as_str(), row.is_started), ("open", true));
+    assert_eq!(TaskColumn::of(&row), TaskColumn::Doing);
+    // Still "open" for the model: it is not proposed again and it can be closed by evidence.
+    let again = commit_run(conn, &commit("g1", "opencode.ai", &out, (NOW, "m1"))).unwrap();
+    assert_eq!(again.inserted, 0);
+    assert_eq!(open_tasks(conn, "g1", 20).unwrap().len(), 1);
+
+    update_task(conn, &id, &AiTaskChange::MoveTo(TaskColumn::Done), NOW).unwrap();
+    assert_eq!(column(conn), TaskColumn::Done);
+    update_task(conn, &id, &AiTaskChange::Reopen, NOW).unwrap();
+    assert_eq!(
+        column(conn),
+        TaskColumn::Doing,
+        "reopening returns to its column"
+    );
+    update_task(conn, &id, &AiTaskChange::MoveTo(TaskColumn::Todo), NOW).unwrap();
+    assert_eq!(column(conn), TaskColumn::Todo);
+    update_task(conn, &id, &AiTaskChange::MoveTo(TaskColumn::Dismissed), NOW).unwrap();
+    assert_eq!(column(conn), TaskColumn::Dismissed);
+
+    let close = AiOutput {
+        completed_task_ids: vec![id.clone()],
+        ..AiOutput::default()
+    };
+    update_task(conn, &id, &AiTaskChange::MoveTo(TaskColumn::Doing), NOW).unwrap();
+    let res = commit_run(conn, &commit("g1", "opencode.ai", &close, (NOW, "m1"))).unwrap();
+    assert_eq!(res.completed, 1, "AI closes an in-progress task it created");
+}
+
+#[test]
+fn customer_tag_gathers_tasks_of_several_conversations() {
+    let st = store();
+    let conn = st.connection();
+    for (thread, name) in [
+        ("g1", "AMECC - SPM"),
+        ("g2", "AMECC - Upload"),
+        ("g3", "Nhóm khác"),
+    ] {
+        insert_thread(conn, thread, name);
+        insert_message(
+            conn,
+            thread,
+            &format!("{thread}-m1"),
+            "nhờ kiểm tra",
+            NOW,
+            false,
+        );
+        set_thread_enabled(conn, thread, true, "opencode.ai", 5, NOW).unwrap();
+    }
+    assert_eq!(normalize_tag("  AMECC \t Việt   Nam "), "AMECC Việt Nam");
+    assert_eq!(normalize_tag(&"x".repeat(60)).chars().count(), 40);
+    set_thread_tag(conn, "g1", "  AMECC ", NOW).unwrap();
+    set_thread_tag(conn, "g2", "AMECC", NOW).unwrap();
+    for thread in ["g1", "g2", "g3"] {
+        let source = format!("{thread}-m1");
+        let out = AiOutput {
+            new_tasks: vec![task(&format!("Kiểm tra {thread}"), &source)],
+            ..AiOutput::default()
+        };
+        commit_run(conn, &commit(thread, "opencode.ai", &out, (NOW, &source))).unwrap();
+    }
+    let label = |conn: &Connection, thread: &str| {
+        list_tasks(conn, NOW)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.thread_id == thread)
+            .map(|t| t.group_label().to_string())
+            .unwrap()
+    };
+    assert_eq!(label(conn, "g1"), "AMECC");
+    assert_eq!(label(conn, "g2"), "AMECC");
+    assert_eq!(
+        label(conn, "g3"),
+        "Nhóm khác",
+        "untagged: the conversation is the group"
+    );
+    assert_eq!(
+        thread_tags(conn).unwrap(),
+        vec![
+            ("g1".to_string(), "AMECC".to_string()),
+            ("g2".to_string(), "AMECC".to_string())
+        ]
+    );
+    // Retagging moves the existing tasks too; clearing falls back to the conversation name.
+    set_thread_tag(conn, "g2", "Khách B", NOW).unwrap();
+    assert_eq!(label(conn, "g2"), "Khách B");
+    set_thread_tag(conn, "g2", "   ", NOW).unwrap();
+    assert_eq!(label(conn, "g2"), "AMECC - Upload");
+    assert_eq!(thread_tags(conn).unwrap().len(), 1);
+}
+
+#[test]
+fn mentions_of_the_account_reach_the_prompt_and_the_task() {
+    let me = "Lê Đức Huấn Vnbim";
+    assert!(text_mentions("@Lê Đức Huấn cần xử lý lệch tên", me));
+    assert!(text_mentions("nhờ @lê đức huấn vnbim xem giúp", me));
+    assert!(text_mentions("@All họp lúc 9h", me));
+    assert!(!text_mentions("@Lê Đức Anh xem giúp", me));
+    assert!(!text_mentions("@Lê Đức Huấnh xem giúp", me));
+    assert!(!text_mentions("@allen xem giúp", me));
+    assert!(!text_mentions("Lê Đức Huấn xem giúp", me));
+    assert!(
+        !text_mentions("@Lê Đức Huấn", ""),
+        "no name: only @All counts"
+    );
+
+    let mut flagged = msg("m1", "@Lê Đức Huấn gửi báo giá trước 5h", NOW, false);
+    flagged.mentions_me = true;
+    let prompt = build_prompt(&PromptInput {
+        now_ms: NOW,
+        thread_name: "Nhóm dự án".into(),
+        is_group: true,
+        open_tasks: Vec::new(),
+        context: Vec::new(),
+        new_messages: vec![flagged, msg("m2", "ok", NOW + MIN, false)],
+    });
+    let payload: serde_json::Value = serde_json::from_str(&prompt.user).unwrap();
+    assert_eq!(payload["new_messages"][0]["mentions_me"], true);
+    assert!(payload["new_messages"][1].get("mentions_me").is_none());
+    assert!(prompt.system.contains("mentions_me"));
+
+    let st = store();
+    let conn = st.connection();
+    insert_message(
+        conn,
+        "g1",
+        "m1",
+        "@Lê Đức Huấn gửi báo giá trước 5h",
+        NOW,
+        false,
+    );
+    insert_message(conn, "g1", "m2", "ai rảnh xem lỗi font", NOW + MIN, false);
+    insert_message(
+        conn,
+        "g1",
+        "m3",
+        "@Lê Đức Huấn tôi tự nhắc",
+        NOW + 2 * MIN,
+        true,
+    );
+    set_thread_enabled(conn, "g1", true, "opencode.ai", 5, NOW).unwrap();
+    let out = AiOutput {
+        new_tasks: vec![
+            task("Gửi báo giá", "m1"),
+            task("Xem lỗi font", "m2"),
+            task("Việc tự nhắc", "m3"),
+        ],
+        ..AiOutput::default()
+    };
+    commit_run(conn, &commit("g1", "opencode.ai", &out, (NOW, "m3"))).unwrap();
+    let mention_of = |title: &str| {
+        list_tasks(conn, NOW)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.title == title)
+            .map(|t| t.is_mention)
+            .unwrap()
+    };
+    assert!(mention_of("Gửi báo giá"));
+    assert!(!mention_of("Xem lỗi font"));
+    assert!(
+        !mention_of("Việc tự nhắc"),
+        "my own message is not a mention of me"
+    );
 }

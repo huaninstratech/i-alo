@@ -81,10 +81,18 @@ Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên s
 ### 2.6. AI tách công việc từ hội thoại
 1. Trong **Cài đặt → Tiện ích → Trợ lý AI (LLM)**, bật **AI tách công việc**. Có thể bật thêm **Tự gắn nhãn phân loại** và đặt giới hạn lượt gọi mỗi giờ.
 2. Chuột phải một hội thoại → **Bật AI tách công việc**. Hộp thoại sẽ ghi rõ nội dung được gửi tới đâu. Có thể chọn phân tích ngay 30 tin gần nhất.
-3. Mở mục **Công việc** (biểu tượng ✓✓ trên thanh bên trái):
-   - Xem việc AI tìm được, theo các bộ lọc Đang mở, Quá hạn, Hôm nay, Đã xong, Đã bỏ qua.
-   - Mỗi việc có nút **Xong**, **Bỏ qua**, **Sửa hạn**, **Đến tin gốc**.
-   - **Chạy ngay** cho AI đọc một hội thoại ngay lập tức.
+3. Mở tab **Công việc** (biểu tượng ✓✓ trên thanh bên trái). Tab có hai phần, giống tab Tin nhắn:
+   - **Thanh bên trái:** các nhóm việc kèm số liệu (cần làm, đang làm, quá hạn).
+     - **Tất cả** và **@ Nhắc tên tôi** (việc từ tin có nhắc @tên bạn hoặc @All).
+     - **Khách hàng / hội thoại:** mỗi tag khách hàng là một dòng; hội thoại chưa gắn tag tự là một dòng riêng.
+     - **Hội thoại AI đang đọc:** nút **Thao tác** có Chạy ngay, Tóm tắt bằng AI, Gắn tag khách hàng, Tắt AI.
+   - **Bảng Kanban bên phải:** bốn cột **Cần làm → Đang làm → Xong → Bỏ qua**.
+     - Kéo thẻ sang cột khác để đổi trạng thái, hoặc dùng nút trên thẻ (Bắt đầu, Xong, Về Cần làm, Mở lại).
+     - Nút **Khác** để đặt hạn, bỏ hạn, bỏ qua việc. **Đến tin gốc** mở đúng tin nhắn.
+     - Lọc theo hạn: Mọi hạn, Quá hạn, Hôm nay. Thẻ quá hạn có viền đỏ.
+   - **Gom việc theo khách hàng:** một khách có nhiều nhóm Zalo thì gắn cùng một tag cho các nhóm đó.
+     - Cách gắn: chuột phải hội thoại → **Gắn tag khách hàng…**, hoặc **Thao tác → Gắn tag khách hàng…** trong tab Công việc.
+     - Việc đã có và việc mới của các nhóm cùng tag tự gom về một dòng. Đổi hoặc bỏ tag thì việc đi theo.
 4. **Tóm tắt bằng AI:** bấm **✨ Tóm tắt bằng AI** trong ngăn thông tin nhóm, hoặc chuột phải hội thoại → **Tóm tắt bằng AI**, hoặc nút **Tóm tắt** ở mục Công việc.
    - AI đọc tối đa 80 tin gần nhất (≤12.000 ký tự) và tóm theo các mục: Chủ đề chính, Đã thống nhất, Việc cần làm, Câu hỏi còn mở.
    - Hội thoại chưa bật AI sẽ hiện hộp thoại đồng ý trước; đồng ý xong app tóm tắt luôn.

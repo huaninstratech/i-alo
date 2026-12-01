@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::chat::{ChatMessage, Thread};
 
 /// Schema version this build writes (`PRAGMA user_version`); newer databases are refused.
-pub const CURRENT_SCHEMA_VERSION: i64 = 4;
+pub const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 /// Schema step 3: AI task extraction (ADR 0007).
 ///
@@ -67,6 +67,26 @@ const AI_TASKS_SCHEMA_V3: &str = "
         new_tasks INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_ai_runs_started ON ai_runs (started_at_ms);
+";
+
+/// Schema step 5: Kanban board, mention flag and customer tags for AI tasks (ADR 0007).
+///
+/// - `ai_tasks.is_started` splits open tasks into "Cần làm" and "Đang làm". It is a separate
+///   column, not a new `status` value, so every `status = 'open'` query (dedupe, reminders,
+///   AI completion) keeps treating in-progress tasks as open, and the `status` CHECK needs
+///   no table rebuild.
+/// - `ai_tasks.is_mention` marks tasks whose source message @mentions the account.
+/// - `thread_tags` maps a conversation to a customer tag; several conversations may share a
+///   tag, and a task takes the tag of its conversation at read time.
+///
+/// The two columns are added by [`MessageStore::add_kanban_columns`], because
+/// `ALTER TABLE ... ADD COLUMN` has no `IF NOT EXISTS`.
+const THREAD_TAGS_SCHEMA_V5: &str = "
+    CREATE TABLE IF NOT EXISTS thread_tags (
+        thread_id TEXT PRIMARY KEY,
+        tag TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+    );
 ";
 
 /// Schema step 4: IDrive e2 media mirror (ADR 0008).
@@ -445,12 +465,32 @@ impl MessageStore {
                 2 => Self::heal_sync_v2_misdecoded_rows(&tx)?,
                 3 => tx.execute_batch(AI_TASKS_SCHEMA_V3)?,
                 4 => tx.execute_batch(MEDIA_MIRROR_SCHEMA_V4)?,
+                5 => Self::add_kanban_columns(&tx)?,
                 _ => anyhow::bail!("Thiếu bước nâng cấp cơ sở dữ liệu lên phiên bản {next}"),
             }
             tx.pragma_update(None, "user_version", next)?;
             tx.commit()?;
             version = next;
         }
+        Ok(())
+    }
+
+    /// Schema step 5 (see [`THREAD_TAGS_SCHEMA_V5`]). Columns that already exist are skipped,
+    /// so the step can run again on a database whose version marker was reset.
+    fn add_kanban_columns(conn: &Connection) -> Result<()> {
+        for column in ["is_started", "is_mention"] {
+            let has_column: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('ai_tasks') WHERE name = ?1",
+                params![column],
+                |r| r.get(0),
+            )?;
+            if has_column == 0 {
+                conn.execute_batch(&format!(
+                    "ALTER TABLE ai_tasks ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0;"
+                ))?;
+            }
+        }
+        conn.execute_batch(THREAD_TAGS_SCHEMA_V5)?;
         Ok(())
     }
 
