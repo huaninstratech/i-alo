@@ -56,12 +56,38 @@ pub(crate) struct AiConsentDraft {
     pub(crate) host: String,
     pub(crate) model: String,
     pub(crate) analyze_recent: bool,
+    /// Summarize the thread once reading is on (consent asked from a summary button).
+    pub(crate) then_summarize: bool,
+}
+
+/// Progress of one AI summary.
+pub(crate) enum AiSummaryState {
+    Loading,
+    Ready(String),
+    Failed(String),
+}
+
+/// Summary window for one thread.
+pub(crate) struct AiSummaryView {
+    pub(crate) thread_id: String,
+    pub(crate) thread_name: String,
+    pub(crate) is_group: bool,
+    pub(crate) state: AiSummaryState,
+    pub(crate) saved_to_note: bool,
+}
+
+enum SummaryIntent {
+    Copy(String),
+    SaveNote(String),
+    Retry,
+    Close,
 }
 
 enum TaskIntent {
     Change(String, AiTaskChange),
     Jump(String, String),
     RunNow(String),
+    Summarize(String),
     Disable(String, String),
     OpenSettings,
 }
@@ -131,6 +157,7 @@ impl ZaloGuiApp {
                 enabled: false,
                 host: String::new(),
                 analyze_recent: false,
+                then_summarize: false,
             });
             self.show_toast(format!(
                 "Đã tắt AI cho «{thread_name}»; công việc cũ vẫn giữ"
@@ -159,6 +186,7 @@ impl ZaloGuiApp {
             host: crate::llm::endpoint_host(&ep),
             model: ep.model,
             analyze_recent: true,
+            then_summarize: false,
         });
     }
 
@@ -200,6 +228,13 @@ impl ZaloGuiApp {
                     )
                     .color(pal.text_secondary),
                 );
+                if draft.then_summarize {
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new("Sau khi bật, AI sẽ tóm tắt hội thoại này ngay.")
+                            .color(pal.text_secondary),
+                    );
+                }
                 ui.add_space(8.0);
                 ui.checkbox(
                     &mut draft.analyze_recent,
@@ -221,16 +256,223 @@ impl ZaloGuiApp {
         match decision {
             Some(true) => {
                 if let Some(d) = self.ai_consent.take() {
+                    if d.then_summarize {
+                        self.open_summary_view(d.thread_id.clone(), d.thread_name.clone());
+                    }
                     send_cmd(WorkerCmd::AiSetThreadEnabled {
                         thread_id: d.thread_id,
                         enabled: true,
                         host: d.host,
                         analyze_recent: d.analyze_recent,
+                        then_summarize: d.then_summarize,
                     });
                     self.show_toast(format!("Đã bật AI cho «{}»", d.thread_name));
                 }
             }
             Some(false) => self.ai_consent = None,
+            None => {}
+        }
+    }
+
+    /// Show the summary window in its loading state.
+    fn open_summary_view(&mut self, thread_id: String, thread_name: String) {
+        let is_group = self.threads.iter().any(|t| t.id == thread_id && t.is_group);
+        self.ai_summary = Some(AiSummaryView {
+            thread_id,
+            thread_name,
+            is_group,
+            state: AiSummaryState::Loading,
+            saved_to_note: false,
+        });
+    }
+
+    /// Summarize a thread with AI; asks for consent first when AI reading is off for it.
+    pub(super) fn request_ai_summary(&mut self, thread_id: String) {
+        let busy = self.ai_summary.as_ref().is_some_and(|v| {
+            v.thread_id == thread_id && matches!(v.state, AiSummaryState::Loading)
+        });
+        if busy {
+            return;
+        }
+        let thread_name = self.thread_name_for(&thread_id);
+        let enabled = self
+            .ai_thread_states
+            .get(&thread_id)
+            .is_some_and(|s| s.is_enabled);
+        if !enabled {
+            let is_vanish = self
+                .threads
+                .iter()
+                .any(|t| t.id == thread_id && t.vanish.as_ref().is_some_and(|v| v.enabled()));
+            self.request_ai_toggle(thread_id, thread_name, true, is_vanish);
+            if let Some(d) = self.ai_consent.as_mut() {
+                d.then_summarize = true;
+            }
+            return;
+        }
+        self.open_summary_view(thread_id.clone(), thread_name);
+        send_cmd(WorkerCmd::AiSummarize { thread_id });
+    }
+
+    /// Store a finished summary when its window is still open for that thread.
+    pub(super) fn on_ai_summary_ready(&mut self, thread_id: &str, result: Result<String, String>) {
+        if let Some(view) = self
+            .ai_summary
+            .as_mut()
+            .filter(|v| v.thread_id == thread_id)
+        {
+            view.state = match result {
+                Ok(text) => AiSummaryState::Ready(text),
+                Err(reason) => AiSummaryState::Failed(reason),
+            };
+        }
+    }
+
+    /// Append a summary to the group note and save it. Same small synchronous write as
+    /// [`Self::flush_group_note_pending`]; the in-memory draft wins when it is loaded or edited.
+    fn save_summary_to_group_note(&mut self, thread_id: &str, summary: &str) -> Result<(), String> {
+        let db = crate::store::db_path_for_account(&self.user_uin);
+        let mut st = crate::store::MessageStore::open(&db).map_err(|e| e.to_string())?;
+        let draft_is_current = self.group_note_loaded.contains(thread_id)
+            || self.group_note_edited_at.contains_key(thread_id);
+        let current = if draft_is_current {
+            self.group_note_drafts
+                .get(thread_id)
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            st.get_group_note(thread_id)
+        };
+        let now = crate::ai_tasks::now_ms();
+        let merged = crate::ai_tasks::append_summary_note(&current, summary, now);
+        st.set_group_note(thread_id, &merged, now / 1000)
+            .map_err(|e| e.to_string())?;
+        self.group_note_drafts.insert(thread_id.to_string(), merged);
+        self.group_note_edited_at.remove(thread_id);
+        self.group_note_saved_label.insert(
+            thread_id.to_string(),
+            format!("Đã lưu {}", crate::clock::message_time(now)),
+        );
+        Ok(())
+    }
+
+    /// Window with the AI summary: selectable text, copy, save to the group note, retry.
+    pub(super) fn render_ai_summary_window(&mut self, ctx: &egui::Context, pal: &ThemePalette) {
+        let Some(view) = self.ai_summary.as_ref() else {
+            return;
+        };
+        let thread_id = view.thread_id.clone();
+        let mut open = true;
+        let mut intent: Option<SummaryIntent> = None;
+        egui::Window::new("Tóm tắt bằng AI")
+            .id(egui::Id::new("ai_summary_window"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(480.0)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.screen_rect().center())
+            .frame(
+                egui::Frame::window(&ctx.style())
+                    .fill(pal.bg_elevated)
+                    .inner_margin(Margin::symmetric(18.0, 16.0)),
+            )
+            .show(ctx, |ui| {
+                ui.set_max_width(560.0);
+                ui.label(
+                    RichText::new(format!("«{}»", view.thread_name))
+                        .size(15.0)
+                        .strong()
+                        .color(pal.text_primary),
+                );
+                ui.add_space(8.0);
+                match &view.state {
+                    AiSummaryState::Loading => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(
+                                RichText::new("AI đang đọc các tin gần nhất…")
+                                    .color(pal.text_secondary),
+                            );
+                        });
+                    }
+                    AiSummaryState::Failed(reason) => {
+                        ui.label(RichText::new(format!("⚠ {reason}")).color(pal.danger));
+                        ui.add_space(8.0);
+                        if ui.button("Thử lại").clicked() {
+                            intent = Some(SummaryIntent::Retry);
+                        }
+                    }
+                    AiSummaryState::Ready(text) => {
+                        egui::ScrollArea::vertical()
+                            .id_salt("ai_summary_scroll")
+                            .max_height(360.0)
+                            .show(ui, |ui| {
+                                let mut shown = text.as_str();
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut shown)
+                                        .desired_width(f32::INFINITY)
+                                        .frame(false)
+                                        .text_color(pal.text_primary),
+                                );
+                            });
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(
+                                "AI có thể tóm tắt sai; đối chiếu tin gốc trước khi dùng.",
+                            )
+                            .size(11.0)
+                            .color(pal.text_muted),
+                        );
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui.button("Sao chép").clicked() {
+                                intent = Some(SummaryIntent::Copy(text.clone()));
+                            }
+                            if view.is_group {
+                                let label = if view.saved_to_note {
+                                    "Đã lưu vào ghi chú nhóm"
+                                } else {
+                                    "Lưu vào ghi chú nhóm"
+                                };
+                                if ui
+                                    .add_enabled(!view.saved_to_note, egui::Button::new(label))
+                                    .clicked()
+                                {
+                                    intent = Some(SummaryIntent::SaveNote(text.clone()));
+                                }
+                            }
+                            if ui.button("Tóm tắt lại").clicked() {
+                                intent = Some(SummaryIntent::Retry);
+                            }
+                        });
+                    }
+                }
+            });
+        if !open {
+            intent = Some(SummaryIntent::Close);
+        }
+        match intent {
+            Some(SummaryIntent::Copy(text)) => {
+                ctx.copy_text(text);
+                self.show_toast("Đã sao chép bản tóm tắt");
+            }
+            Some(SummaryIntent::SaveNote(text)) => {
+                match self.save_summary_to_group_note(&thread_id, &text) {
+                    Ok(()) => {
+                        if let Some(v) = self.ai_summary.as_mut() {
+                            v.saved_to_note = true;
+                        }
+                        self.show_toast("Đã lưu bản tóm tắt vào ghi chú nhóm");
+                    }
+                    Err(e) => self.show_toast(format!("Không lưu được ghi chú nhóm: {e}")),
+                }
+            }
+            Some(SummaryIntent::Retry) => {
+                self.ai_summary = None;
+                self.request_ai_summary(thread_id);
+            }
+            Some(SummaryIntent::Close) => self.ai_summary = None,
             None => {}
         }
     }
@@ -371,6 +613,9 @@ impl ZaloGuiApp {
                                     if ui.small_button("Chạy ngay").clicked() {
                                         intents.push(TaskIntent::RunNow(tid.clone()));
                                     }
+                                    if ui.small_button("Tóm tắt").clicked() {
+                                        intents.push(TaskIntent::Summarize(tid.clone()));
+                                    }
                                     if ui.small_button("Tắt").clicked() {
                                         intents.push(TaskIntent::Disable(tid.clone(), name.clone()));
                                     }
@@ -394,6 +639,9 @@ impl ZaloGuiApp {
                     send_cmd(WorkerCmd::AiRunNow { thread_id });
                     self.show_toast("AI đang đọc hội thoại…");
                 }
+                TaskIntent::Summarize(thread_id) => {
+                    self.request_ai_summary(thread_id);
+                }
                 TaskIntent::Disable(thread_id, name) => {
                     self.request_ai_toggle(thread_id, name, false, false);
                 }
@@ -404,6 +652,7 @@ impl ZaloGuiApp {
             }
         }
         self.render_ai_consent_dialog(ctx, pal);
+        self.render_ai_summary_window(ctx, pal);
     }
 }
 

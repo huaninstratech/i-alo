@@ -1047,8 +1047,11 @@ pub enum GuiEvent {
     },
     /// Log script của thread đang mở thay đổi → drawer Scripts refresh.
     ScriptLogsUpdated { thread_id: String },
-    /// Kết quả tóm tắt nhóm chạy off-UI-thread (`INV-3`).
-    GroupSummaryReady { message: String },
+    /// Result of [`WorkerCmd::AiSummarize`]: summary text or a Vietnamese reason.
+    AiSummaryReady {
+        thread_id: String,
+        result: Result<String, String>,
+    },
     /// Danh sách script của thread đã nạp từ SQLite off-UI-thread (`INV-3`).
     ThreadScriptsLoaded {
         thread_id: String,
@@ -1960,6 +1963,8 @@ pub struct ZaloGuiApp {
     ai_tasks_filter: tasks_panel::TasksFilter,
     /// Pending consent dialog for turning AI reading on.
     ai_consent: Option<tasks_panel::AiConsentDraft>,
+    /// Open AI summary window.
+    ai_summary: Option<tasks_panel::AiSummaryView>,
     ai_status_line: Option<String>,
     /// `ai_tasks_seen_at_ms` before the page was opened, for the "Mới" markers.
     ai_tasks_prev_seen_ms: i64,
@@ -2075,7 +2080,8 @@ pub struct ZaloGuiApp {
     group_note_load_error: HashMap<String, String>,
     /// Nhóm đang tính stats async (tránh spawn trùng mỗi frame).
     group_stats_loading: HashSet<String>,
-    /// Toast tóm tắt nhóm chờ hiển thị sau khi vẽ xong workspace (tránh borrow ui).
+    /// Thread whose AI summary was requested from the group drawer; handled after the
+    /// workspace is drawn.
     group_summary_pending: Option<String>,
     /// Nhảy tới tin khớp chờ thực hiện sau khi vẽ xong workspace.
     group_jump_pending: Option<(String, String)>,
@@ -2409,6 +2415,7 @@ impl ZaloGuiApp {
             ai_thread_states: HashMap::new(),
             ai_tasks_filter: tasks_panel::TasksFilter::default(),
             ai_consent: None,
+            ai_summary: None,
             ai_status_line: None,
             ai_tasks_prev_seen_ms: 0,
             cloud_cfg: crate::cloud::config::CloudConfig::default(),
@@ -3651,6 +3658,7 @@ impl ZaloGuiApp {
         self.group_note_load_error.clear();
         self.group_stats_loading.clear();
         self.group_summary_pending = None;
+        self.ai_summary = None;
         self.group_jump_pending = None;
         self.saved_items.clear();
         self.scheduled_items.clear();
@@ -3799,6 +3807,7 @@ impl ZaloGuiApp {
                         self.group_note_load_error.clear();
                         self.group_stats_loading.clear();
                         self.group_summary_pending = None;
+                        self.ai_summary = None;
                         self.group_jump_pending = None;
                         self.clear_pending_texture_uploads();
                     }
@@ -4338,6 +4347,7 @@ impl ZaloGuiApp {
                     self.group_note_load_error.clear();
                     self.group_stats_loading.clear();
                     self.group_summary_pending = None;
+                    self.ai_summary = None;
                     self.group_jump_pending = None;
                 }
                 GuiEvent::BackgroundAccountActivity(activity) => {
@@ -4393,6 +4403,7 @@ impl ZaloGuiApp {
                     self.group_note_load_error.clear();
                     self.group_stats_loading.clear();
                     self.group_summary_pending = None;
+                    self.ai_summary = None;
                     self.group_jump_pending = None;
                     // Nháp + reminder theo acc cũ → xoá để nạp lại từ DB mới.
                     self.draft_map.clear();
@@ -6030,8 +6041,8 @@ impl ZaloGuiApp {
                     self.doc_preview_loading.remove(&msg_id);
                     self.doc_preview_errors.insert(msg_id, err);
                 }
-                GuiEvent::GroupSummaryReady { message } => {
-                    self.show_toast(message);
+                GuiEvent::AiSummaryReady { thread_id, result } => {
+                    self.on_ai_summary_ready(&thread_id, result);
                 }
                 GuiEvent::ThreadScriptsLoaded {
                     thread_id,

@@ -1620,6 +1620,8 @@ impl ZaloGuiApp {
                     AssignFolder(String, String, bool),
                     /// Turn AI task reading on or off: (thread, name, enable, is_vanish).
                     ToggleAi(String, String, bool, bool),
+                    /// Summarize the thread with AI (asks for consent first when needed).
+                    Summarize(String),
                 }
                 let mut pending_ctx_action: Option<ThreadCtxAction> = None;
                 let now_unix = crate::login::unix_now() as i64;
@@ -2115,6 +2117,22 @@ impl ZaloGuiApp {
                                         !ai_on_cl,
                                         vanish_cl,
                                     ));
+                                    ui.close_menu();
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new("Tóm tắt bằng AI")
+                                                .size(13.5)
+                                                .color(pal.text_primary),
+                                        )
+                                        .frame(false)
+                                        .min_size(Vec2::new(195.0, 28.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    pending_ctx_action =
+                                        Some(ThreadCtxAction::Summarize(tid_cl.clone()));
                                     ui.close_menu();
                                 }
 
@@ -2647,6 +2665,9 @@ impl ZaloGuiApp {
                         }
                         ThreadCtxAction::ToggleAi(tid, name, enable, is_vanish) => {
                             self.request_ai_toggle(tid, name, enable, is_vanish);
+                        }
+                        ThreadCtxAction::Summarize(tid) => {
+                            self.request_ai_summary(tid);
                         }
                         ThreadCtxAction::SetLabel(tid, lbl_opt) => {
                             self.settings.ai_labeled_threads.retain(|id| id != &tid);
@@ -4579,9 +4600,8 @@ impl ZaloGuiApp {
                                         }
                                     }
                                     ui.add_space(10.0);
-                                    // LLM: nút tóm tắt (StubProvider → toast "sắp có").
                                     let sum_btn = egui::Button::new(
-                                        RichText::new("✨ Tóm tắt nhóm (sắp có)")
+                                        RichText::new("✨ Tóm tắt bằng AI")
                                             .size(11.5)
                                             .color(pal.primary_hover),
                                     )
@@ -4592,40 +4612,10 @@ impl ZaloGuiApp {
                                     if ui
                                         .add(sum_btn)
                                         .on_hover_cursor(CursorIcon::PointingHand)
+                                        .on_hover_text("Tóm tắt các tin gần nhất bằng AI đã cấu hình")
                                         .clicked()
                                     {
-                                        let uin = self.user_uin.clone();
-                                        let threads_snap = self.threads.clone();
-                                        let gid = ws_id.clone();
-                                        let tx = self.event_tx.clone();
-                                        self.group_summary_pending =
-                                            Some("⏳ Đang tổng hợp tóm tắt nhóm…".to_string());
-                                        std::thread::spawn(move || {
-                                            let db = crate::store::db_path_for_account(&uin);
-                                            let msg = match crate::store::MessageStore::open(&db) {
-                                                Ok(store) => {
-                                                    let gctx = crate::group_llm::build_group_context(
-                                                        &store,
-                                                        &threads_snap,
-                                                        &gid,
-                                                    );
-                                                    let p = crate::group_llm::StubProvider;
-                                                    match crate::group_llm::LlmProvider::summarize(
-                                                        &p, &gctx,
-                                                    ) {
-                                                        Ok(s) => s,
-                                                        Err(e) => e.to_string(),
-                                                    }
-                                                }
-                                                Err(_) => {
-                                                    "chưa cấu hình LLM — tính năng tóm tắt nhóm sắp có"
-                                                        .to_string()
-                                                }
-                                            };
-                                            let _ = tx.send(crate::gui::GuiEvent::GroupSummaryReady {
-                                                message: msg,
-                                            });
-                                        });
+                                        self.group_summary_pending = Some(ws_id.clone());
                                     }
                                 });
                             let scroll_id = Id::new(("drw_sec_ext_scroll", d_id.as_str()));
@@ -4641,8 +4631,8 @@ impl ZaloGuiApp {
                                 ui.scroll_to_rect(focus_rect, Some(Align::Center));
                             }
                         }
-                            if let Some(m) = self.group_summary_pending.take() {
-                                self.show_toast(m);
+                            if let Some(tid) = self.group_summary_pending.take() {
+                                self.request_ai_summary(tid);
                             }
                             if let Some((tid, reference)) = self.group_jump_pending.take() {
                                 let index = self
@@ -9434,6 +9424,7 @@ impl ZaloGuiApp {
         self.render_folder_modal(ctx, pal);
         self.render_settings_modal(ctx, pal);
         self.render_ai_consent_dialog(ctx, pal);
+        self.render_ai_summary_window(ctx, pal);
 
         if let Some((del_idx, del_tid, del_name, del_is_group, del_last_id)) =
             self.pending_delete_thread.clone()

@@ -85,6 +85,11 @@ Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên s
    - Xem việc AI tìm được, theo các bộ lọc Đang mở, Quá hạn, Hôm nay, Đã xong, Đã bỏ qua.
    - Mỗi việc có nút **Xong**, **Bỏ qua**, **Sửa hạn**, **Đến tin gốc**.
    - **Chạy ngay** cho AI đọc một hội thoại ngay lập tức.
+4. **Tóm tắt bằng AI:** bấm **✨ Tóm tắt bằng AI** trong ngăn thông tin nhóm, hoặc chuột phải hội thoại → **Tóm tắt bằng AI**, hoặc nút **Tóm tắt** ở mục Công việc.
+   - AI đọc tối đa 80 tin gần nhất (≤12.000 ký tự) và tóm theo các mục: Chủ đề chính, Đã thống nhất, Việc cần làm, Câu hỏi còn mở.
+   - Hội thoại chưa bật AI sẽ hiện hộp thoại đồng ý trước; đồng ý xong app tóm tắt luôn.
+   - Trong cửa sổ kết quả có **Sao chép**, **Tóm tắt lại**, và với nhóm thì **Lưu vào ghi chú nhóm** (thêm xuống cuối ghi chú, kèm ngày giờ).
+   - Mỗi lần tóm tắt tính một lượt trong giới hạn lượt gọi mỗi giờ.
 
 AI chỉ đọc văn bản và tên người gửi của những hội thoại bạn đã bật; không đọc ảnh, tệp hay số điện thoại. Ứng dụng không bao giờ tự gửi tin nhắn. Tắt AI cho một hội thoại vẫn giữ lại các việc đã tìm được. Thiết kế: [ADR 0007](adr/0007-ai-tasks-from-conversations.md).
 

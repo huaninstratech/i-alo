@@ -574,10 +574,17 @@ pub enum WorkerCmd {
         enabled: bool,
         host: String,
         analyze_recent: bool,
+        /// Summarize the thread once the consent is saved; answers [`GuiEvent::AiSummaryReady`].
+        then_summarize: bool,
     },
     /// Analyse one consented thread now; answers [`GuiEvent::AiTasksLoaded`] or
     /// [`GuiEvent::AiStatus`].
     AiRunNow {
+        thread_id: String,
+    },
+    /// Summarize one consented thread with the configured model; answers
+    /// [`GuiEvent::AiSummaryReady`].
+    AiSummarize {
         thread_id: String,
     },
     /// Apply a user change to a task; answers [`GuiEvent::AiTasksLoaded`].
@@ -5308,36 +5315,65 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                             enabled,
                             host,
                             analyze_recent,
+                            then_summarize,
                         } => {
                             let gui_tx_clone = gui_tx.clone();
-                            tokio::task::spawn_blocking(move || {
-                                let recent = if analyze_recent {
-                                    crate::ai_tasks::RECENT_ON_ENABLE
-                                } else {
-                                    0
-                                };
-                                let result = with_active_ai_db(|conn| {
-                                    crate::ai_tasks::set_thread_enabled(
-                                        conn,
-                                        &thread_id,
-                                        enabled,
-                                        &host,
-                                        recent,
-                                        crate::ai_tasks::now_ms(),
-                                    )
-                                });
-                                if let Err(e) = result {
-                                    let _ = gui_tx_clone.send(GuiEvent::AiStatus(format!(
-                                        "Không lưu được cài đặt AI cho hội thoại: {e}"
-                                    )));
+                            tokio::spawn(async move {
+                                let tid = thread_id.clone();
+                                let tx = gui_tx_clone.clone();
+                                let saved = tokio::task::spawn_blocking(move || {
+                                    let recent = if analyze_recent {
+                                        crate::ai_tasks::RECENT_ON_ENABLE
+                                    } else {
+                                        0
+                                    };
+                                    let result = with_active_ai_db(|conn| {
+                                        crate::ai_tasks::set_thread_enabled(
+                                            conn,
+                                            &thread_id,
+                                            enabled,
+                                            &host,
+                                            recent,
+                                            crate::ai_tasks::now_ms(),
+                                        )
+                                    });
+                                    if let Err(e) = &result {
+                                        let _ = tx.send(GuiEvent::AiStatus(format!(
+                                            "Không lưu được cài đặt AI cho hội thoại: {e}"
+                                        )));
+                                    }
+                                    publish_ai_state(&tx, true);
+                                    result.is_ok()
+                                })
+                                .await
+                                .unwrap_or(false);
+                                if then_summarize {
+                                    let result = if saved {
+                                        summarize_active_thread(&tid).await
+                                    } else {
+                                        Err("Chưa bật được AI cho hội thoại này".to_string())
+                                    };
+                                    let _ = gui_tx_clone.send(GuiEvent::AiSummaryReady {
+                                        thread_id: tid,
+                                        result,
+                                    });
                                 }
-                                publish_ai_state(&gui_tx_clone, true);
                             });
                         }
                         WorkerCmd::AiRunNow { thread_id } => {
                             let gui_tx_clone = gui_tx.clone();
                             tokio::spawn(async move {
                                 run_ai_tick(&gui_tx_clone, Some(thread_id)).await;
+                            });
+                        }
+                        WorkerCmd::AiSummarize { thread_id } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                let result = summarize_active_thread(&thread_id).await;
+                                let _ = gui_tx_clone.send(GuiEvent::AiSummaryReady {
+                                    thread_id,
+                                    result,
+                                });
                             });
                         }
                         WorkerCmd::AiUpdateTask { task_id, change } => {
@@ -6166,6 +6202,23 @@ fn publish_ai_state(gui_tx: &GuiTx, with_states: bool) {
         }
         Err(e) => crate::logger::log_error("ai_tasks.publish", &e.to_string()),
     }
+}
+
+/// Summarize one thread of the active account; the consent check lives in `ai_tasks`.
+async fn summarize_active_thread(thread_id: &str) -> Result<String, String> {
+    let uin = crate::account_manager::active_uin();
+    if uin.is_empty() {
+        return Err("Chưa đăng nhập".to_string());
+    }
+    let cfg = crate::ai_tasks::runtime_config()
+        .ok_or_else(|| "Chưa nạp cấu hình AI, mở lại Cài đặt → Tiện ích".to_string())?;
+    crate::ai_tasks::summarize_thread(
+        crate::store::db_path_for_account(&uin),
+        cfg,
+        thread_id.to_string(),
+        crate::ai_tasks::now_ms(),
+    )
+    .await
 }
 
 /// Claim due task reminders, run the AI scheduler once, then report what changed.
