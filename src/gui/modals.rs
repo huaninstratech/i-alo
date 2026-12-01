@@ -4402,11 +4402,40 @@ impl ZaloGuiApp {
                                                         }
                                                         ui.add_space(8.0);
                                                     }
+                                                    if ui.button("Dùng DeepSeek qua gói OpenCode Go").on_hover_text("Base URL opencode.ai/inference/go, model deepseek-v4.1-flash. Dán key OpenCode Console vào ô API key.").clicked() {
+                                                        self.settings.llm_base_url = crate::llm::OPENCODE_GO_BASE_URL.to_string();
+                                                        self.settings.llm_model = crate::llm::OPENCODE_GO_DEFAULT_MODEL.to_string();
+                                                        self.settings.save();
+                                                        self.llm_test_result = None;
+                                                        self.show_toast("Đã chọn DeepSeek V4.1 Flash qua OpenCode Go");
+                                                    }
+                                                    ui.add_space(8.0);
                                                     ui.label(RichText::new("Base URL (OpenAI-compatible)").color(pal.text_primary).size(12.2));
                                                     ui.add(egui::TextEdit::singleline(&mut self.settings.llm_base_url).hint_text("https://.../v1 — trống = theo opencode.json").desired_width(f32::INFINITY));
                                                     ui.add_space(4.0);
                                                     ui.label(RichText::new("API key").color(pal.text_primary).size(12.2));
-                                                    ui.add(egui::TextEdit::singleline(&mut self.settings.llm_api_key).hint_text("sk-... (env CTDOZ_API_KEY ưu tiên hơn)").password(true).desired_width(f32::INFINITY));
+                                                    if let Some(ref status) = self.llm_key_status {
+                                                        ui.label(RichText::new(format!("Đang dùng: {status}")).color(pal.text_secondary).size(11.8));
+                                                    }
+                                                    ui.horizontal(|ui| {
+                                                        ui.add(egui::TextEdit::singleline(&mut self.llm_key_draft).hint_text("Dán key mới (lưu vào kho khoá hệ điều hành)").password(true).desired_width(280.0));
+                                                        if ui.button("Lưu key").clicked() && !self.llm_key_draft.trim().is_empty() {
+                                                            if let Some(tx) = WORKER_TX.get() {
+                                                                let _ = tx.send(WorkerCmd::SetLlmApiKey {
+                                                                    key: zeroize::Zeroizing::new(std::mem::take(&mut self.llm_key_draft)),
+                                                                    from_settings: false,
+                                                                });
+                                                            }
+                                                        }
+                                                        if ui.button("Xoá key").clicked() {
+                                                            if let Some(tx) = WORKER_TX.get() {
+                                                                let _ = tx.send(WorkerCmd::SetLlmApiKey {
+                                                                    key: zeroize::Zeroizing::new(String::new()),
+                                                                    from_settings: false,
+                                                                });
+                                                            }
+                                                        }
+                                                    });
                                                     ui.add_space(4.0);
                                                     ui.label(RichText::new("Model").color(pal.text_primary).size(12.2));
                                                     ui.add(egui::TextEdit::singleline(&mut self.settings.llm_model).hint_text("agnes-2.0-flash — trống = theo opencode.json").desired_width(f32::INFINITY));
@@ -4416,14 +4445,16 @@ impl ZaloGuiApp {
                                                             self.settings.save();
                                                             self.show_toast("Đã lưu cấu hình LLM");
                                                         }
-                                                        if ui.button("Kiểm tra kết nối").clicked() {
-                                                            let ep = crate::llm::UnifiedProvider::from_settings(
-                                                                &self.settings.llm_base_url.clone(),
-                                                                &self.settings.llm_api_key.clone(),
-                                                                &self.settings.llm_model.clone(),
-                                                            ).ep;
-                                                            self.llm_test_result = Some(format!("{} · {}", ep.source, ep.model));
-                                                            self.llm_test_pending = true;
+                                                        if ui.add_enabled(!self.llm_test_pending, egui::Button::new("Kiểm tra kết nối")).clicked() {
+                                                            if let Some(tx) = WORKER_TX.get() {
+                                                                self.llm_test_pending = true;
+                                                                self.llm_test_result = Some("Đang kiểm tra…".into());
+                                                                let _ = tx.send(WorkerCmd::TestLlm {
+                                                                    base_url: self.settings.llm_base_url.clone(),
+                                                                    model: self.settings.llm_model.clone(),
+                                                                    settings_key: zeroize::Zeroizing::new(self.settings.llm_api_key.clone()),
+                                                                });
+                                                            }
                                                         }
                                                         if let Some(ref r) = self.llm_test_result {
                                                             ui.label(RichText::new(format!("→ {r}")).color(pal.text_secondary).size(11.8));

@@ -544,6 +544,24 @@ pub enum WorkerCmd {
         target_version: String,
         expected_sha256: Option<String>,
     },
+    /// Probe the configured LLM with one tiny completion; answers [`GuiEvent::LlmTestResult`].
+    TestLlm {
+        base_url: String,
+        model: String,
+        /// Plaintext key still in `app_settings.json`, used only until it is migrated.
+        settings_key: zeroize::Zeroizing<String>,
+    },
+    /// Store (or, when blank, delete) the LLM API key in the OS credential store; answers
+    /// [`GuiEvent::LlmKeyStatus`]. `from_settings` marks the one-time move out of
+    /// `app_settings.json`.
+    SetLlmApiKey {
+        key: zeroize::Zeroizing<String>,
+        from_settings: bool,
+    },
+    /// Report where the LLM API key comes from (masked); answers [`GuiEvent::LlmKeyStatus`].
+    QueryLlmKeyStatus {
+        settings_key: zeroize::Zeroizing<String>,
+    },
     Logout,
     /// Clear active credentials, `app_lock.json`, and all multi-account session snapshots,
     /// then sign out without preserving credentials (`Forgot passcode` flow).
@@ -5037,6 +5055,39 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 }
                             }));
                         }
+                        WorkerCmd::TestLlm {
+                            base_url,
+                            model,
+                            settings_key,
+                        } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            let ctx_clone = egui_ctx.clone();
+                            tokio::spawn(async move {
+                                let result = test_llm(base_url, model, settings_key).await;
+                                let _ = gui_tx_clone.send(GuiEvent::LlmTestResult(result));
+                                ctx_clone.request_repaint();
+                            });
+                        }
+                        WorkerCmd::SetLlmApiKey { key, from_settings } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            let ctx_clone = egui_ctx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let event = store_llm_key(&key, from_settings);
+                                let _ = gui_tx_clone.send(event);
+                                ctx_clone.request_repaint();
+                            });
+                        }
+                        WorkerCmd::QueryLlmKeyStatus { settings_key } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            let ctx_clone = egui_ctx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let _ = gui_tx_clone.send(GuiEvent::LlmKeyStatus {
+                                    status: Ok(llm_key_status_line(&settings_key)),
+                                    clear_plaintext: false,
+                                });
+                                ctx_clone.request_repaint();
+                            });
+                        }
                         WorkerCmd::CheckForUpdates { silent } => {
                             let gui_tx_clone = gui_tx.clone();
                             let ctx_clone = egui_ctx.clone();
@@ -5495,6 +5546,62 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
         let _ = gui_tx_spawn_err.send(GuiEvent::StatusUpdate(format!(
             "Không thể khởi tạo luồng nền zalo-worker: {err}"
         )));
+    }
+}
+
+/// Resolve the key off the async threads, then probe the endpoint the GUI settings name.
+async fn test_llm(
+    base_url: String,
+    model: String,
+    settings_key: zeroize::Zeroizing<String>,
+) -> Result<String, String> {
+    let key = tokio::task::spawn_blocking(move || {
+        zeroize::Zeroizing::new(crate::auth::resolve_key(&settings_key).0)
+    })
+    .await
+    .map_err(|_| "Không đọc được API key".to_string())?;
+    let ep = crate::llm::resolve_endpoint_strict(&base_url, &key, &model)
+        .ok_or_else(|| crate::llm::LlmError::NotConfigured.to_string())?;
+    let report = crate::llm::test_connection(&ep)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "✅ Kết nối được {} · model {} · {} ms",
+        report.host, report.model, report.latency_ms
+    ))
+}
+
+/// Masked description of the effective LLM key and where it comes from.
+fn llm_key_status_line(settings_key: &str) -> String {
+    let (key, source) = crate::auth::resolve_key(settings_key);
+    let key = zeroize::Zeroizing::new(key);
+    match source {
+        crate::auth::KeySource::None => "Chưa có API key".to_string(),
+        _ => format!(
+            "{} — {}",
+            crate::auth::mask(&key),
+            crate::auth::describe_source(source)
+        ),
+    }
+}
+
+/// Store or delete the LLM key in the OS credential store and report the new status.
+fn store_llm_key(key: &str, from_settings: bool) -> GuiEvent {
+    let store = crate::secrets::default_store();
+    let result = if key.trim().is_empty() {
+        store.delete(crate::secrets::LLM_API_KEY)
+    } else {
+        store.set(crate::secrets::LLM_API_KEY, key.trim())
+    };
+    match result {
+        Ok(()) => GuiEvent::LlmKeyStatus {
+            status: Ok(llm_key_status_line("")),
+            clear_plaintext: from_settings,
+        },
+        Err(e) => GuiEvent::LlmKeyStatus {
+            status: Err(format!("{e} ({})", store.label())),
+            clear_plaintext: false,
+        },
     }
 }
 
