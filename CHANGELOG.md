@@ -1,9 +1,24 @@
 # Changelog
 
-Mọi thay đổi đáng chú ý của `ctdozlite` được ghi nhận tại tệp này theo chuẩn [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [Semantic Versioning](https://semver.org/).
+Mọi thay đổi đáng chú ý của `i-alo` (trước đây là `ctdozlite`) được ghi nhận tại tệp này theo chuẩn [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [Semantic Versioning](https://semver.org/).
 Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes](docs/adr/0003-changelog-policy.md).
 
 ## [Unreleased]
+
+## [0.1.5] - 2026-12-01
+
+Bản phát hành đầu tiên dưới tên **i-alo**, tách từ ctdozlite v0.1.4 của ctdoteam1110.
+
+### Added (Tính năng mới)
+- **Chế độ máy đại diện (gateway):** chỉ một máy giữ phiên Zalo. Các máy khác trong LAN hoặc tailnet dùng chung tài khoản sau khi ghép đôi bằng mã 8 số (`--gateway-listen`, `--gateway-pair`, `--gateway-join`). Cookie đăng nhập không rời máy đại diện. Xem [docs/MAY_DAI_DIEN.md](docs/MAY_DAI_DIEN.md) và [ADR 0004](docs/adr/0004-gateway-remote-mode.md).
+
+### Changed (Thay đổi)
+- **Đổi tên thành i-alo:** tên file chạy là `i-alo`; tên thư mục dữ liệu, gói cài và bundle ID cũng đổi. Biến môi trường đổi từ `CTDOZLITE_*` sang `I_ALO_*`.
+- **Chỉ nhận cập nhật từ [huaninstratech/i-alo](https://github.com/huaninstratech/i-alo/releases):** app không bao giờ hỏi repo gốc, và chỉ cài khi bản phát hành công bố mã SHA-256 khớp với tệp tải về. Xem [ADR 0005](docs/adr/0005-own-release-feed.md).
+
+### Security (Bảo mật)
+- Nút phát tin nhắn thoại không còn mở tệp có tên hoặc đuôi do người gửi đặt. Trước đây một tệp `.hta` gửi tới có thể chạy được.
+- Văn bản dạng `local://\\máy\thư-mục` trong tin nhắn không còn khiến Windows mở đường dẫn SMB, nên không lộ mã băm NTLM.
 
 ## [0.1.4] - 2026-11-28
 
