@@ -2162,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "i-alo"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",
