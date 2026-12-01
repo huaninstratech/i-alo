@@ -30,6 +30,8 @@ permissions:
 jobs:
   build:
     name: Build docs
+    # GitHub only: the Gitea mirror must not build. See .gitea/workflows/README.md.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
