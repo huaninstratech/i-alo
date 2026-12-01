@@ -1456,6 +1456,116 @@ pub(super) fn setup_custom_fonts(ctx: &egui::Context) {
     setup_custom_fonts_with_choice(ctx, "default");
 }
 
+/// UI typeface meant by the stored `font_family` setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiFont {
+    BeVietnamPro,
+    OpenSans,
+    SegoeUi,
+    Arial,
+    Tahoma,
+    /// A font file path typed into `app_settings.json`.
+    Custom,
+}
+
+/// Maps the `font_family` setting to a typeface.
+///
+/// "default" follows the platform: Segoe UI on Windows, the face Zalo PC uses there, and the
+/// bundled Be Vietnam Pro elsewhere.
+pub fn resolve_ui_font(choice: &str, is_windows: bool) -> UiFont {
+    match choice.trim().to_lowercase().as_str() {
+        "" | "default" if is_windows => UiFont::SegoeUi,
+        "" | "default" | "be_vietnam_pro" => UiFont::BeVietnamPro,
+        "segoe_ui" | "segoe" => UiFont::SegoeUi,
+        "open_sans" => UiFont::OpenSans,
+        "arial" => UiFont::Arial,
+        "tahoma" => UiFont::Tahoma,
+        _ => UiFont::Custom,
+    }
+}
+
+/// Font choices offered in Settings, as (stored value, label).
+pub fn ui_font_options(is_windows: bool) -> Vec<(&'static str, &'static str)> {
+    if is_windows {
+        vec![
+            ("default", "Mặc định (Segoe UI, giống Zalo)"),
+            ("be_vietnam_pro", "Be Vietnam Pro"),
+            ("open_sans", "Open Sans"),
+            ("arial", "Arial"),
+            ("tahoma", "Tahoma"),
+        ]
+    } else {
+        vec![
+            ("default", "Mặc định (Be Vietnam Pro)"),
+            ("open_sans", "Open Sans"),
+            ("segoe_ui", "Segoe UI"),
+            ("arial", "Arial"),
+            ("tahoma", "Tahoma"),
+        ]
+    }
+}
+
+/// Settings label of the stored `font_family` value.
+pub fn ui_font_label(choice: &str, is_windows: bool) -> &'static str {
+    let options = ui_font_options(is_windows);
+    let key = choice.trim().to_lowercase();
+    if key.is_empty() {
+        return options[0].1;
+    }
+    if let Some((_, label)) = options.iter().find(|(value, _)| *value == key) {
+        return label;
+    }
+    match resolve_ui_font(choice, is_windows) {
+        UiFont::BeVietnamPro => "Be Vietnam Pro",
+        UiFont::OpenSans => "Open Sans",
+        UiFont::SegoeUi => "Segoe UI",
+        UiFont::Arial => "Arial",
+        UiFont::Tahoma => "Tahoma",
+        UiFont::Custom => "Tuỳ chỉnh",
+    }
+}
+
+/// `%WINDIR%\Fonts\<file>`: Windows is not always installed on drive C.
+fn windows_font_path(file: &str) -> std::path::PathBuf {
+    let root = std::env::var_os("WINDIR")
+        .or_else(|| std::env::var_os("SystemRoot"))
+        .unwrap_or_else(|| "C:\\Windows".into());
+    std::path::Path::new(&root).join("Fonts").join(file)
+}
+
+/// Loads the system Segoe UI (Regular and Semibold) as the selected font.
+///
+/// Segoe UI is read from the system and never bundled: its licence does not allow shipping it.
+/// Returns `false` when the Regular file is missing, so the bundled font stays in use.
+fn load_segoe_ui(fonts: &mut egui::FontDefinitions) -> bool {
+    /// Segoe UI draws smaller than Be Vietnam Pro at the same point size (x-height 0.50 em
+    /// against 0.53 em). This keeps text as large as before; 14.2 pt message text comes out
+    /// near 15 px, the size Zalo PC uses.
+    const SEGOE_SCALE: f32 = 1.06;
+    let tweak = egui::FontTweak {
+        scale: SEGOE_SCALE,
+        ..Default::default()
+    };
+    let regular = [
+        windows_font_path("segoeui.ttf"),
+        "/usr/share/fonts/truetype/segoeui.ttf".into(),
+    ];
+    let Some(data) = regular.iter().find_map(|path| std::fs::read(path).ok()) else {
+        return false;
+    };
+    fonts.font_data.insert(
+        "selected_font".to_owned(),
+        egui::FontData::from_owned(data).tweak(tweak),
+    );
+    if let Ok(data) = std::fs::read(windows_font_path("seguisb.ttf")) {
+        fonts.font_data.insert(
+            "selected_font_semibold".to_owned(),
+            egui::FontData::from_owned(data).tweak(tweak),
+        );
+    }
+    true
+}
+
 pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool) {
     let mut fonts = egui::FontDefinitions::default();
 
@@ -1482,25 +1592,11 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
 
     // 3. Optional user-selected system or custom font family (Requirement R2)
     let mut selected_font_loaded = false;
-    let choice_norm = font_choice.trim().to_lowercase();
-    match choice_norm.as_str() {
-        "segoe_ui" | "segoe" => {
-            let candidates = [
-                "C:\\Windows\\Fonts\\segoeui.ttf",
-                "/usr/share/fonts/truetype/segoeui.ttf",
-            ];
-            for path in candidates {
-                if let Ok(font_data) = std::fs::read(path) {
-                    fonts.font_data.insert(
-                        "selected_font".to_owned(),
-                        egui::FontData::from_owned(font_data),
-                    );
-                    selected_font_loaded = true;
-                    break;
-                }
-            }
+    match resolve_ui_font(font_choice, cfg!(target_os = "windows")) {
+        UiFont::SegoeUi => {
+            selected_font_loaded = load_segoe_ui(&mut fonts);
         }
-        "arial" => {
+        UiFont::Arial => {
             let candidates = [
                 "C:\\Windows\\Fonts\\arial.ttf",
                 "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -1519,7 +1615,7 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
                 }
             }
         }
-        "tahoma" => {
+        UiFont::Tahoma => {
             let candidates = [
                 "C:\\Windows\\Fonts\\tahoma.ttf",
                 "/System/Library/Fonts/Supplemental/Tahoma.ttf",
@@ -1535,7 +1631,7 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
                 }
             }
         }
-        "open_sans" => {
+        UiFont::OpenSans => {
             /// Bundled Open Sans (OFL), the face Telegram Desktop uses; covers Vietnamese.
             const OPEN_SANS: &[u8] = include_bytes!("../assets/fonts/OpenSans-Regular.ttf");
             const OPEN_SANS_SEMIBOLD: &[u8] =
@@ -1550,10 +1646,10 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
             );
             selected_font_loaded = true;
         }
-        "default" | "" => {
+        UiFont::BeVietnamPro => {
             // Uses bundled_sans directly at priority index 0
         }
-        _custom_path => {
+        UiFont::Custom => {
             if let Ok(font_data) = std::fs::read(font_choice.trim()) {
                 fonts.font_data.insert(
                     "selected_font".to_owned(),

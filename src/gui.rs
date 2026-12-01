@@ -47,7 +47,10 @@ use messages::*;
 use poll_card::*;
 use stickers::*;
 use theme::*;
-pub use theme::{emoji_to_tex_key, load_app_icon, lucide, REACTION_LIST};
+pub use theme::{
+    emoji_to_tex_key, load_app_icon, lucide, resolve_ui_font, ui_font_label, ui_font_options,
+    UiFont, REACTION_LIST,
+};
 pub use worker::WorkerCmd;
 #[cfg(windows)]
 pub use worker::{

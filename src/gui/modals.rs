@@ -3426,31 +3426,16 @@ impl ZaloGuiApp {
                                                             ui.label(RichText::new("Tối ưu hóa hiển thị đầy đủ ký tự tiếng Việt").color(pal.text_secondary).size(11.5));
                                                         });
                                                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                                            let current_label = match self.settings.font_family.as_str() {
-                                                                "segoe_ui" | "segoe" => "Segoe UI",
-                                                                "arial" => "Arial",
-                                                                "tahoma" => "Tahoma",
-                                                                "open_sans" => "Open Sans",
-                                                                _ => "Mặc định (Be Vietnam Pro)",
-                                                            };
+                                                            let is_windows = cfg!(target_os = "windows");
+                                                            let current_label = crate::gui::theme::ui_font_label(&self.settings.font_family, is_windows);
                                                             egui::ComboBox::from_id_salt("appearance_font_family_combo")
                                                                 .selected_text(current_label)
                                                                 .width(190.0)
                                                                 .show_ui(ui, |ui| {
-                                                                    if ui.selectable_value(&mut self.settings.font_family, "default".into(), "Mặc định (Be Vietnam Pro)").changed() {
-                                                                        font_changed = true;
-                                                                    }
-                                                                    if ui.selectable_value(&mut self.settings.font_family, "open_sans".into(), "Open Sans").changed() {
-                                                                        font_changed = true;
-                                                                    }
-                                                                    if ui.selectable_value(&mut self.settings.font_family, "segoe_ui".into(), "Segoe UI").changed() {
-                                                                        font_changed = true;
-                                                                    }
-                                                                    if ui.selectable_value(&mut self.settings.font_family, "arial".into(), "Arial").changed() {
-                                                                        font_changed = true;
-                                                                    }
-                                                                    if ui.selectable_value(&mut self.settings.font_family, "tahoma".into(), "Tahoma").changed() {
-                                                                        font_changed = true;
+                                                                    for (value, label) in crate::gui::theme::ui_font_options(is_windows) {
+                                                                        if ui.selectable_value(&mut self.settings.font_family, value.to_string(), label).changed() {
+                                                                            font_changed = true;
+                                                                        }
                                                                     }
                                                                 });
                                                         });
