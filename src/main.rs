@@ -294,7 +294,7 @@ fn main() -> Result<()> {
 
     // Attempt to restore persistent session from disk
     let session_restored = if !force_logout {
-        if let Ok(_) = s.load_from_file("session.json") {
+        if load_saved_session(&mut s).is_ok() {
             if let Some(li) = &s.login {
                 let name = if li.display_name.is_empty() {
                     "Zalo User"
@@ -706,6 +706,39 @@ fn parse_gateway_listen(raw: &str) -> Result<std::net::SocketAddr> {
 }
 
 /// Refuse to touch the pairing of a data folder while a GUI runs on it.
+/// Restore `session.json`, retrying briefly when the file exists but cannot be read, then record
+/// why it failed. A silent failure here sends the user to the QR screen with a valid session on
+/// disk, and nothing else on disk shows the reason.
+///
+/// # Errors
+/// Returns the last load error; a missing `session.json` is an ordinary signed-out start.
+fn load_saved_session(s: &mut Session) -> Result<()> {
+    let path = std::path::Path::new("session.json");
+    if !path.exists() {
+        anyhow::bail!("chưa có session.json");
+    }
+    let mut last = None;
+    for attempt in 0..5 {
+        match s.load_from_file("session.json") {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let transient = e.downcast_ref::<std::io::Error>().is_some();
+                last = Some(e);
+                if !transient || attempt == 4 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+        }
+    }
+    let e = last.unwrap_or_else(|| anyhow::anyhow!("không rõ lỗi"));
+    let note = format!("Không khôi phục được phiên từ session.json: {e:#}");
+    eprintln!("⚠️ {note}");
+    logger::log_error("main::load_saved_session", &note);
+    logger::log_sync(&note);
+    Err(e)
+}
+
 fn ensure_no_running_instance() -> Result<Option<single_instance::InstanceGuard>> {
     match single_instance::acquire(std::path::Path::new(".")) {
         Ok(single_instance::Acquired::Primary(guard)) => Ok(Some(guard)),

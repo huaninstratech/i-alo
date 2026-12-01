@@ -9248,6 +9248,21 @@ fn extract_message_thread_id_ext(
 }
 
 /// Fold a `get-last-msgs` or `getChatFromPolling` response into thread previews and conversation messages.
+/// `true` the first time a preview diagnostic is seen for `(thread, message)`. Previews are
+/// merged on every poll, and `log_sync` drops the whole file past 1 MB, so repeating the same
+/// line each second rotated the phone-sync entries out of `sync_debug.log` within hours.
+fn first_preview_diag(tid: &str, mid: &str) -> bool {
+    static SEEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::LazyLock::new(Default::default);
+    let Ok(mut seen) = SEEN.lock() else {
+        return false;
+    };
+    if seen.len() >= 4096 {
+        seen.clear();
+    }
+    seen.insert(format!("{tid}/{mid}"))
+}
+
 pub fn merge_previews(threads: &mut Vec<Thread>, resp: &Value) {
     let mut entries: Vec<(&Value, bool)> = Vec::new();
     let parsed_str_data: Option<Value> = resp
@@ -9439,10 +9454,12 @@ pub fn merge_previews(threads: &mut Vec<Thread>, resp: &Value) {
                         None => "none".into(),
                     };
                     let has_params = m_val.get("params").is_some();
-                    crate::logger::log_sync(&format!(
-                        "preview_diag tid={} mid={} mt={} content={} has_params={}",
-                        tid, parsed.id, raw_mt, c_keys, has_params
-                    ));
+                    if first_preview_diag(&tid, &parsed.id) {
+                        crate::logger::log_sync(&format!(
+                            "preview_diag tid={} mid={} mt={} content={} has_params={}",
+                            tid, parsed.id, raw_mt, c_keys, has_params
+                        ));
+                    }
                 }
             }
 
@@ -11545,6 +11562,9 @@ pub enum MobileSyncControlEvent {
     UserRejected,
     /// `act == "user_confirm"` (`user_action == 2`) or `transfer_status` (`status == 8`) — phone is busy backing up/restoring (`BUSY_RESTORING`).
     MobileBusyRestoring,
+    /// V1 `act == "transfer_error"` with `status == 1`: the phone is active and preparing the
+    /// backup (`isMobileActive`), not a failure.
+    MobileActive,
     /// `act == "syncmsg_info"` or `act == "upload_batch"` — phone finished uploading backup package (`url`, `file_name`, `encrypted_key`).
     BackupReady {
         url: String,
@@ -11573,7 +11593,78 @@ pub enum MobileSyncControlEvent {
 }
 
 /// Extract `transfer_msg` / `syncmsgmb` / `transfer_sync2` events from a control payload.
+///
+/// V1 events are matched against the `pull_mobile_msg` request this process is waiting on
+/// ([`crate::history_sync::v1_sync_identity`]); see [`extract_mobile_sync_controls_for`].
 pub fn extract_mobile_sync_controls(data_node: &Value) -> Vec<MobileSyncControlEvent> {
+    let identity = crate::history_sync::v1_sync_identity();
+    extract_mobile_sync_controls_for(
+        data_node,
+        identity
+            .as_ref()
+            .map(|(pc, key)| (pc.as_str(), key.as_str())),
+    )
+}
+
+/// Read an integer field that the phone may send as a number or a numeric string.
+fn control_int(data: &Value, key: &str) -> Option<i64> {
+    data.get(key)
+        .and_then(|v| v.as_i64().or_else(|| v.as_str()?.trim().parse().ok()))
+}
+
+/// Whether a V1 event belongs to our own request, as Zalo PC 26.11.20 decides (`+Mel`):
+/// `pc_name` and `public_key` must match the request, except `syncmsg_info`, which only checks
+/// the key. Without a request in flight every V1 event is ignored (`handleCtrlEvents`: "no
+/// session"), so replays of old or foreign sessions (Zalo PC on the same machine, the previous
+/// run) cannot start an import or fail the current sync. See `re-notes/45_phone_sync_v1_events.md`.
+///
+/// # Errors
+/// Returns the Vietnamese reason the event is ignored.
+pub fn v1_event_is_ours(
+    act: &str,
+    data: &Value,
+    identity: Option<(&str, &str)>,
+) -> Result<(), &'static str> {
+    let Some((pc_name, public_key)) = identity else {
+        return Err("không có yêu cầu đồng bộ V1 đang chờ");
+    };
+    let field = |key: &str| data.get(key).and_then(Value::as_str).map(str::trim);
+    if field("public_key") != Some(public_key.trim()) {
+        return Err("public_key không khớp yêu cầu của máy này");
+    }
+    if act != "syncmsg_info" && field("pc_name") != Some(pc_name.trim()) {
+        return Err("pc_name không khớp yêu cầu của máy này");
+    }
+    Ok(())
+}
+
+/// V1 `transfer_error` doubles as the phone's state report (Zalo PC `isMobileIdle`,
+/// `isMobileActive`, `isBackupFail`, checked in that order): `status` 2 is idle, 1 is active,
+/// and only a non-zero or missing `error_code` is a failed backup.
+fn v1_transfer_error_event(data: &Value) -> Option<MobileSyncControlEvent> {
+    match control_int(data, "status") {
+        Some(2) => Some(MobileSyncControlEvent::SyncV2MobileIdle {
+            sync_id: String::new(),
+        }),
+        Some(1) => Some(MobileSyncControlEvent::MobileActive),
+        _ => {
+            let code = control_int(data, "error_code");
+            (code != Some(0)).then(|| MobileSyncControlEvent::SyncV2Error {
+                sync_id: String::new(),
+                err: code.unwrap_or(-1),
+                message: "Điện thoại báo sao lưu tin nhắn thất bại".to_string(),
+                is_last: true,
+            })
+        }
+    }
+}
+
+/// [`extract_mobile_sync_controls`] with an explicit V1 request identity
+/// (`(pc_name, public_key)`), so tests do not depend on process-wide state.
+pub fn extract_mobile_sync_controls_for(
+    data_node: &Value,
+    v1_identity: Option<(&str, &str)>,
+) -> Vec<MobileSyncControlEvent> {
     let mut out = Vec::new();
     let mut candidates: Vec<&Value> = Vec::new();
     if let Some(arr) = data_node.get("controls").and_then(Value::as_array) {
@@ -11641,9 +11732,21 @@ pub fn extract_mobile_sync_controls(data_node: &Value) -> Vec<MobileSyncControlE
                 .get("url")
                 .and_then(Value::as_str)
                 .is_some_and(|u| !u.is_empty());
+            let status_log = control_int(&parsed_data, "status");
+            let code_log = control_int(&parsed_data, "error_code");
             crate::logger::log_sync(&format!(
-                "ctrl {act_type}: act={act} user_action={ua_log:?} has_url={has_url}"
+                "ctrl {act_type}: act={act} user_action={ua_log:?} status={status_log:?} error_code={code_log:?} has_url={has_url}"
             ));
+            if matches!(act, "user_confirm" | "syncmsg_info" | "transfer_error") {
+                if let Err(reason) = v1_event_is_ours(act, &parsed_data, v1_identity) {
+                    crate::logger::log_sync(&format!("bỏ qua {act_type}/{act}: {reason}"));
+                    continue;
+                }
+                if act == "transfer_error" {
+                    out.extend(v1_transfer_error_event(&parsed_data));
+                    continue;
+                }
+            }
         }
         match act {
             "transfer_after_login" => {

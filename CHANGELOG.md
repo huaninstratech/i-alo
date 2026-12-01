@@ -5,6 +5,16 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Fixed (Sửa lỗi)
+- Mở app không khôi phục được `session.json` thì app thử lại vài lần, sau đó ghi lý do vào `sync_debug.log` thay vì im lặng chuyển sang màn hình QR.
+- **Đồng bộ tin nhắn từ điện thoại Android báo "Điện thoại báo lỗi đồng bộ":**
+  - App coi mọi sự kiện `transfer_error` là lỗi. Thực ra điện thoại dùng sự kiện này để báo trạng thái "đang hoạt động" / "đang chạy nền". Nay app xử lý giống Zalo PC: chỉ `error_code` khác 0 mới là lỗi.
+  - Chỉ nhận sự kiện của đúng yêu cầu đồng bộ do máy này gửi (khớp `pc_name` và khoá công khai). Không còn nhận nhầm sự kiện của Zalo PC cài cùng máy, hay sự kiện cũ được gửi lại mỗi lần đăng nhập.
+  - Mỗi lần bắt đầu đồng bộ, Zalo gửi lại sự kiện của lần trước (gói cũ đã hết hạn, mã lỗi -1). App bỏ qua chúng vì xoá yêu cầu cũ trước khi gửi yêu cầu mới. Trước đây lỗi này làm lần đồng bộ thứ hai báo thất bại.
+  - Đã thử với điện thoại Android thật: lần đầu nhập 1788 tin; các lần sau báo đủ, không trùng tin.
+  - `sync_debug.log` ghi thêm mã trạng thái, mã lỗi, số tin đọc và số tin mới của gói, cùng kết quả báo xong cho điện thoại. Dòng chẩn đoán xem trước tin nhắn chỉ ghi một lần cho mỗi tin, thay vì mỗi giây.
+  - Ghi chú dịch ngược: [re-notes/45](re-notes/45_phone_sync_v1_events.md).
+
 ## [0.1.7] - 2026-12-01
 
 ### Added (Tính năng mới)

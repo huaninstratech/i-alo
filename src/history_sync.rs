@@ -219,6 +219,23 @@ pub fn get_sync_keys() -> Option<(rsa::RsaPrivateKey, String)> {
 pub fn get_sync_public_key() -> Option<String> {
     CURRENT_SYNC_KEYS.lock().ok().and_then(|g| g.as_ref().map(|(_, pub_k)| pub_k.clone()))
 }
+/// `(pc_name, public_key)` of the V1 `pull_mobile_msg` request this process is waiting on.
+static V1_SYNC_IDENTITY: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+/// Remember, or forget with `None`, the V1 request whose phone events this process accepts.
+/// Each sync run clears it first: Zalo replays the previous session's events (same key and
+/// `pc_name`) when a sync starts, and a request left over from that session would accept them.
+pub fn set_v1_sync_identity(identity: Option<(String, String)>) {
+    if let Ok(mut g) = V1_SYNC_IDENTITY.lock() {
+        *g = identity;
+    }
+}
+
+/// The V1 request in flight, if any.
+pub fn v1_sync_identity() -> Option<(String, String)> {
+    V1_SYNC_IDENTITY.lock().ok().and_then(|g| g.clone())
+}
+
 /// Clear the active sync keys once sync is finalized.
 pub fn clear_sync_keys() {
     if let Ok(mut g) = CURRENT_SYNC_KEYS.lock() {
@@ -359,6 +376,7 @@ where
     let mut warnings = Vec::new();
 
     if send_phone_prompt {
+        set_v1_sync_identity(None);
         set_last_mobile_sync_status(None);
         set_last_phone_sync_error(None);
         reset_sync_v2_imported_count();
@@ -433,6 +451,7 @@ where
                 "V2 không phản hồi sau 5.5s (Android / V1) -> chuyển sang pull_mobile_msg (cmd 12000)",
             );
             if !pub_key.is_empty() {
+                set_v1_sync_identity(Some((s.computer_name.clone(), pub_key.clone())));
                 match chat::request_phone_sync(s, &pub_key).await {
                     Ok(resp) => {
                         let ec = resp
@@ -449,6 +468,7 @@ where
                                 "📲 Đã gửi yêu cầu đồng bộ tới Zalo trên điện thoại — hãy mở Zalo trên điện thoại và bấm 'Đồng bộ'…".to_string(),
                             );
                         } else {
+                            set_v1_sync_identity(None);
                             let em = resp
                                 .get("error_message")
                                 .and_then(|v| v.as_str())
@@ -459,6 +479,7 @@ where
                         }
                     }
                     Err(e) => {
+                        set_v1_sync_identity(None);
                         crate::logger::log_sync(&format!("V1 pull_mobile_msg FAIL: {e}"));
                         let err = format!("⚠️ Không gửi được yêu cầu đồng bộ tới điện thoại: {e}");
                         set_last_phone_sync_error(Some(err.clone()));
@@ -629,6 +650,7 @@ where
             set_active_v2_sync_id(None);
         }
     }
+    set_v1_sync_identity(None);
     // Phase 1b: Synchronize pinned conversations from server (/api/pinconvers/list, #87)
     on_progress(
         0.18,
@@ -1102,11 +1124,15 @@ pub async fn import_mobile_backup_container(
     let my_name = s.login.as_ref().map(|l| l.display_name.clone()).unwrap_or_else(|| "Tôi".into());
     let mut cached_threads = crate::chat::load_threads_cache_for(&uin);
     let mut total_imported = 0;
+    let extracted_count = extracted_files.len();
+    let mut mapped_files = 0usize;
+    let mut rows_read = 0usize;
 
     for (name, temp_db_path, file_fid, is_group_db) in extracted_files {
         let Some(thread_id) = id_map.get(&name).cloned() else {
             continue;
         };
+        mapped_files += 1;
 
         if !thread_id.is_empty() && !cached_threads.iter().any(|t| t.id == thread_id) {
             let short: String = thread_id.chars().take(8).collect();
@@ -1145,6 +1171,7 @@ pub async fn import_mobile_backup_container(
         };
 
         for r in rows.flatten() {
+            rows_read += 1;
             let (sender_id_num, cli_msg_id, glb_msg_id, _status, msg_type_num, ts, content_opt, bin_net_opt) = r;
             let mapped_sender = fid_to_uid.get(&sender_id_num);
             let is_outgoing = mapped_sender.is_some_and(|u| !my_uid.is_empty() && u == &my_uid)
@@ -1220,12 +1247,22 @@ pub async fn import_mobile_backup_container(
     }
 
     let _ = std::fs::remove_dir_all(&temp_dir);
+    crate::logger::log_sync(&format!(
+        "V1 gói: {} tệp trong mục lục, {extracted_count} tệp tách được, {mapped_files} khớp hội thoại, {rows_read} tin đọc, {total_imported} tin mới",
+        toc.len()
+    ));
 
     let _ = store.hydrate_threads(&mut cached_threads, 50);
     crate::chat::save_threads_cache_for(&uin, &cached_threads);
 
     // Notify Zalo server and phone that snapshot is downloaded, dismissing mobile spinner
-    let _ = crate::chat::clean_sync(s, &pub_key_b64).await;
+    match crate::chat::clean_sync(s, &pub_key_b64).await {
+        Ok(v) => crate::logger::log_sync(&format!(
+            "V1 delete_snapshot_mobile_msg: error_code={:?}",
+            v.get("error_code").and_then(serde_json::Value::as_i64)
+        )),
+        Err(e) => crate::logger::log_sync(&format!("V1 delete_snapshot_mobile_msg lỗi: {e}")),
+    }
     clear_sync_keys();
 
     Ok(total_imported)
@@ -1483,6 +1520,7 @@ static NOISED_TO_THREAD_ID: std::sync::LazyLock<
 
 /// Xóa toàn bộ state/key đồng bộ điện thoại trong bộ nhớ khi chuyển/đăng xuất tài khoản.
 pub fn reset_for_account_switch() {
+    set_v1_sync_identity(None);
     set_latest_mobile_temp_key("");
     set_last_mobile_sync_status(None);
     set_last_phone_sync_error(None);

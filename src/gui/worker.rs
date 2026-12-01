@@ -86,6 +86,12 @@ pub(super) async fn handle_mobile_sync_controls(
                 let _ = gui_tx.send(GuiEvent::StatusUpdate(note));
                 ctx.request_repaint();
             }
+            crate::chat::MobileSyncControlEvent::MobileActive => {
+                let note = "⏳ Zalo trên điện thoại đang chuẩn bị gói tin nhắn…".to_string();
+                crate::history_sync::set_last_mobile_sync_status(Some(note.clone()));
+                let _ = gui_tx.send(GuiEvent::StatusUpdate(note));
+                ctx.request_repaint();
+            }
             crate::chat::MobileSyncControlEvent::UserConfirmed => {
                 let note = "📲 Điện thoại đã xác nhận đồng bộ — đang nén và đóng gói tin nhắn…".to_string();
                 crate::history_sync::set_last_mobile_sync_status(Some(note.clone()));
@@ -108,12 +114,22 @@ pub(super) async fn handle_mobile_sync_controls(
                     crate::logger::log_sync(&format!("bỏ qua BackupReady trùng: {file_name}"));
                     continue;
                 }
+                crate::history_sync::set_v1_sync_identity(None);
                 let status_dl = format!("📥 Đang tải và giải mã gói đồng bộ tin nhắn ({file_name})…");
                 crate::history_sync::set_last_mobile_sync_status(Some(status_dl.clone()));
                 let _ = gui_tx.send(GuiEvent::StatusUpdate(status_dl));
                 ctx.request_repaint();
 
-                match crate::history_sync::import_mobile_backup_container(&s, &url, &encrypted_key).await {
+                let imported =
+                    crate::history_sync::import_mobile_backup_container(&s, &url, &encrypted_key)
+                        .await;
+                match &imported {
+                    Ok(count) => {
+                        crate::logger::log_sync(&format!("V1 nhập gói {file_name}: {count} tin"))
+                    }
+                    Err(e) => crate::logger::log_sync(&format!("V1 nhập gói {file_name} lỗi: {e}")),
+                }
+                match imported {
                     Ok(count) => {
                         let total = crate::history_sync::add_sync_v2_imported_count(count);
                         let note = format!("🎉 Đã giải mã & đồng bộ thành công {total} tin nhắn từ điện thoại vào ứng dụng!");
@@ -308,7 +324,7 @@ pub(super) async fn handle_mobile_sync_controls(
                 crate::logger::log_sync(&format!(
                     "phone idle (status=2): sync={sync_id} wakeup_592={woke}"
                 ));
-                let note = "📱 Zalo trên iPhone đang tạm nghỉ (nền) — hãy giữ màn hình Zalo trên iPhone mở để tiếp tục gửi tin nhắn…".to_string();
+                let note = "📱 Zalo trên điện thoại đang tạm nghỉ (nền) — hãy giữ màn hình Zalo trên điện thoại mở để tiếp tục gửi tin nhắn…".to_string();
                 crate::history_sync::set_last_mobile_sync_status(Some(note.clone()));
                 let _ = gui_tx.send(GuiEvent::StatusUpdate(note));
                 ctx.request_repaint();
