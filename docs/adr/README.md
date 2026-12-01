@@ -39,5 +39,6 @@ What we will do, in one paragraph, present tense.
 | [0005](0005-own-release-feed.md) | Nhận cập nhật từ repo `huaninstratech/i-alo` thay vì repo gốc | Proposed |
 | [0006](0006-os-credential-storage.md) | Lưu khoá bí mật trong kho khoá của hệ điều hành | Proposed |
 | [0007](0007-ai-tasks-from-conversations.md) | AI tách công việc từ hội thoại | Proposed |
+| [0008](0008-idrive-e2-media-and-backup.md) | Chép media và sao lưu mã hoá lên IDrive e2 | Proposed |
 
 Related domain language lives in [`/GLOSSARY.md`](../../GLOSSARY.md).
