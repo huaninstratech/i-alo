@@ -408,3 +408,17 @@ fn deferred_portable_unwind_restores_original() {
     assert_eq!(fs::read(&destination).unwrap(), b"old executable");
     assert_eq!(fs::read_dir(&sandbox.0).unwrap().count(), 1);
 }
+
+#[test]
+fn update_source_is_the_fork_repository_not_upstream() {
+    assert_eq!(zalo_rust::updater::RELEASE_REPO, "huaninstratech/i-alo");
+}
+
+#[test]
+fn release_without_published_sha256_is_refused() {
+    use zalo_rust::updater::require_published_sha256;
+    assert!(require_published_sha256(None).is_err());
+    assert!(require_published_sha256(Some("  ")).is_err());
+    let digest = "ab".repeat(32);
+    assert_eq!(require_published_sha256(Some(&digest)), Ok(digest.as_str()));
+}

@@ -149,7 +149,7 @@ jobs:
           Release:        1
           Summary:        Native Zalo Desktop Client written in Rust
           License:        MIT OR Apache-2.0
-          URL:            https://github.com/ctdoteam1110/ctdozlite
+          URL:            https://github.com/huaninstratech/i-alo
           BuildArch:      x86_64
           AutoReqProv:    no
           Requires:       alsa-lib, libX11, libxcb, libxkbcommon
@@ -455,7 +455,7 @@ jobs:
 
           ver = os.environ["VERSION"]
           tag = os.environ["TAG_NAME"]
-          repo = "https://github.com/ctdoteam1110/ctdozlite"
+          repo = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
           assets = []
           for line in Path("SHA256SUMS.txt").read_text().splitlines():
               parts = line.strip().split(None, 1)

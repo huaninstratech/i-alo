@@ -7,6 +7,20 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+/// GitHub repository (`owner/name`) whose releases this build checks and installs (ADR 0005).
+///
+/// Upstream `ctdoteam1110/ctdozlite` is never queried: its builds lack this fork's patches,
+/// and installing one would replace them.
+pub const RELEASE_REPO: &str = "huaninstratech/i-alo";
+
+/// Returns the SHA-256 digest a release published for an asset, refusing assets without one.
+pub fn require_published_sha256(expected: Option<&str>) -> Result<&str, String> {
+    match expected.map(str::trim) {
+        Some(digest) if !digest.is_empty() => Ok(digest),
+        _ => Err("Bản phát hành không kèm mã SHA-256 nên không được cài".into()),
+    }
+}
+
 /// Resource limits for one release asset.
 #[derive(Clone, Copy)]
 pub struct DownloadLimits {

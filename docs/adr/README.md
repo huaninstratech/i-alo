@@ -36,5 +36,6 @@ What we will do, in one paragraph, present tense.
 | ADR | Title | Status |
 | :--- | :--- | :--- |
 | [0004](0004-gateway-remote-mode.md) | Chế độ máy đại diện (gateway) cho nhiều thiết bị | Proposed |
+| [0005](0005-own-release-feed.md) | Nhận cập nhật từ repo `huaninstratech/i-alo` thay vì repo gốc | Proposed |
 
 Related domain language lives in [`/GLOSSARY.md`](../../GLOSSARY.md).
