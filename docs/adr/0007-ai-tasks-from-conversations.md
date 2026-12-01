@@ -1,0 +1,78 @@
+# ADR 0007: AI tách công việc từ hội thoại
+
+- **Trạng thái:** Đề xuất (Proposed)
+- **Ngày:** 2026-12-01
+- **Liên quan:** [ADR 0006](0006-os-credential-storage.md) (API key và endpoint AI)
+
+## Bối cảnh
+
+Người dùng muốn AI tự đọc các đoạn chat, phân loại hội thoại và tách ra những việc cần làm (được nhờ, hạn chót, cuộc hẹn, thanh toán…). Nội dung chat là dữ liệu của người khác, nên AI chỉ được đọc khi người dùng cho phép. Dịch vụ AI được chọn là DeepSeek V4.1 Flash qua gói OpenCode Go (không lưu dữ liệu, không dùng để huấn luyện).
+
+## Quyết định
+
+1. **Người dùng tự bật cho từng hội thoại** (INV-5). Mặc định tắt.
+   - Bật bằng chuột phải hội thoại → **Bật AI tách công việc**.
+   - Hộp thoại xác nhận nêu rõ host và model sẽ nhận nội dung. Ngoài ra phải bật công tắc tổng **AI tách công việc** trong Cài đặt → Tiện ích.
+   - Sự đồng ý lưu ở bảng riêng `ai_thread_state`, kèm `consent_host`. Script Rhai và MCP không ghi được bảng này; chúng chỉ ghi được `thread_data`.
+   - Đổi sang endpoint khác thì phải bật lại.
+   - Hội thoại có tin nhắn tự huỷ không bật được.
+2. **Dữ liệu gửi đi:**
+   - Văn bản và tên người gửi của tin mới; tin của chính người dùng ghi là "TÔI".
+   - Tối đa 8 tin trước đó để làm ngữ cảnh.
+   - Các việc đang mở của hội thoại.
+   - Tối đa 40 tin mỗi lượt, mỗi tin ≤400 ký tự, tổng ≤12.000 ký tự. Tin chưa vừa sẽ chờ lượt sau, không bỏ sót.
+   - Không gửi ID người dùng, số điện thoại, ảnh hay tệp.
+   - Dữ liệu gói thành JSON bằng `serde_json`, nên nội dung tin không thể "thoát" ra ngoài khối dữ liệu để ra lệnh cho model.
+3. **Kết quả:**
+   - Model trả về JSON `{thread_category, new_tasks[], completed[]}`.
+   - `parse_and_validate` kiểm tra kết quả:
+     - bỏ khối `<think>` và khung code;
+     - bỏ việc có mã tin lạ hoặc độ tin cậy dưới 0,4;
+     - giới hạn 10 việc mỗi lượt;
+     - kiểm tra hạn chót: không quá 1 ngày trong quá khứ, không quá 2 năm tới.
+   - Đọc lỗi thì hỏi lại một lần. Lỗi 3 lần liên tiếp thì bỏ qua lô đó.
+   - Chống trùng bằng `dedupe_key`: tiêu đề chuẩn hoá rồi băm SHA-256.
+   - AI chỉ được đóng việc do AI tạo.
+4. **Không bao giờ tự gửi tin** (INV-6). AI chỉ tạo, đóng hoặc gợi ý nhãn cho dữ liệu trên máy.
+5. **Lịch chạy:**
+   - Worker kiểm tra mỗi 30 giây.
+   - Một hội thoại tới lượt khi có ≥8 tin mới, hoặc chat im 3 phút, hoặc có tin đã chờ quá 15 phút. Mỗi hội thoại cách nhau ít nhất 2 phút. Mỗi vòng xử lý tối đa 3 hội thoại.
+   - Mặc định tối đa 30 lượt gọi mỗi giờ, đếm theo `ai_runs`.
+   - Gặp lỗi thì giãn nhịp 1/2/5/15/60 phút, theo `Retry-After` nếu có. Key bị từ chối (401/403) thì dừng và báo.
+   - Con trỏ chỉ tiến sau khi đã lưu xong. Trước khi lưu, app kiểm tra lại sự đồng ý trong cùng transaction.
+6. **Lưu trữ** (schema v3): `ai_tasks`, `ai_thread_state`, `ai_runs` (nhật ký, giữ 30 ngày).
+7. **Phân loại:**
+   - AI gợi ý một trong 6 nhãn sẵn có.
+   - Nếu bật "Tự gắn nhãn", độ tin cậy ≥0,75 và hội thoại chưa có nhãn do bạn đặt, app gắn nhãn vào `thread_labels`; thư mục chat theo nhãn dùng được ngay.
+   - Nhãn "Trả lời sau" không bao giờ tự gắn.
+8. **Giao diện:**
+   - Mục **Công việc** trên thanh bên trái, có huy hiệu đếm việc quá hạn hoặc mới.
+   - Bộ lọc: Đang mở, Quá hạn, Hôm nay, Đã xong, Đã bỏ qua.
+   - Thao tác: Xong, Bỏ qua, Mở lại, Sửa hạn, Đến tin gốc.
+   - Đến hạn thì hiện thông báo; nội dung được che khi app đang khoá.
+   - Có danh sách các hội thoại AI đang đọc, với nút "Chạy ngay" và "Tắt".
+
+## Hệ quả
+
+- **Tích cực:**
+  - Việc cần làm nằm cùng một chỗ, dẫn về đúng tin gốc.
+  - Người dùng biết chính xác hội thoại nào được gửi và gửi tới đâu.
+- **Tiêu cực:**
+  - Nội dung hội thoại được bật sẽ tới nhà cung cấp AI.
+  - Model có thể hiểu sai hoặc bị lừa bởi nội dung tin nhắn (prompt injection). Hậu quả chỉ là hiển thị sai, có thể hoàn tác.
+  - Chi phí tính theo hạn mức của gói Go.
+  - Mỗi thiết bị có DB riêng: bật AI ở nhiều máy sẽ gọi AI nhiều lần cho cùng hội thoại.
+- **Việc tiếp theo:**
+  - Cho tạo việc thủ công.
+  - Mở công việc qua MCP/REST.
+  - Cho script Rhai tạo việc.
+  - Chuyển cờ `__llm_read_attachments` sang bảng được bảo vệ.
+
+## Phương án đã cân nhắc
+
+| Phương án | Lý do không chọn |
+| :--- | :--- |
+| Đọc mọi hội thoại, cho tắt từng cái | Người dùng chọn "chỉ hội thoại tôi bật"; giảm dữ liệu gửi đi. |
+| Lưu đồng ý trong `thread_data` | Script và MCP ghi được bảng này, nên có thể tự bật AI mà người dùng không biết. |
+| Dùng `message_reminders` làm danh sách việc | Bảng đó xoá dòng khi nhắc xong. |
+| Gọi `opencode run` | Đó là một agent có thể chạy lệnh; nội dung chat không tin cậy có thể điều khiển nó. |

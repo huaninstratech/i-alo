@@ -22,6 +22,7 @@ GUI_FILES = [
     ROOT / "src/gui/attachments.rs",
     ROOT / "src/gui/messages.rs",
     ROOT / "src/gui/modals.rs",
+    ROOT / "src/gui/tasks_panel.rs",
     ROOT / "src/gui/theme.rs",
     ROOT / "src/gui/windows_tray.rs",
     ROOT / "src/gui/worker.rs",
@@ -34,6 +35,7 @@ UI_THREAD_FILES = [
     ROOT / "src/gui/attachments.rs",
     ROOT / "src/gui/messages.rs",
     ROOT / "src/gui/modals.rs",
+    ROOT / "src/gui/tasks_panel.rs",
     ROOT / "src/gui/theme.rs",
     ROOT / "src/gui/windows_tray.rs",
     ROOT / "src/gui/workspace.rs",
@@ -41,6 +43,7 @@ UI_THREAD_FILES = [
 
 STRICT_NON_GUI_MODULES = [
     ROOT / "src/account_manager.rs",
+    ROOT / "src/ai_tasks.rs",
     ROOT / "src/api_mcp.rs",
     ROOT / "src/app_lock.rs",
     ROOT / "src/chat.rs",

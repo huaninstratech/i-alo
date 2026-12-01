@@ -316,6 +316,7 @@ impl ZaloGuiApp {
                     // Navigation Icon 1: Tin nhắn (All / Active Chat)
                     let is_msg_nav = !self.feed_modal_open
                         && !self.contacts_view_open
+                        && !self.tasks_view_open
                         && self.thread_filter == ThreadFilter::All;
                     let (nav1_rect, nav1_resp) =
                         ui.allocate_exact_size(Vec2::new(42.0, 42.0), Sense::click());
@@ -388,6 +389,7 @@ impl ZaloGuiApp {
                     {
                         self.feed_modal_open = false;
                         self.contacts_view_open = false;
+                        self.tasks_view_open = false;
                         self.thread_filter = ThreadFilter::All;
                     }
 
@@ -435,6 +437,7 @@ impl ZaloGuiApp {
                         .clicked()
                     {
                         self.feed_modal_open = false;
+                        self.tasks_view_open = false;
                         self.contacts_view_open = !self.contacts_view_open;
                     }
 
@@ -477,6 +480,7 @@ impl ZaloGuiApp {
                     {
                         self.feed_modal_open = false;
                         self.contacts_view_open = false;
+                        self.tasks_view_open = false;
                         if let Some((cidx, cthread)) = self
                             .threads
                             .iter()
@@ -532,8 +536,69 @@ impl ZaloGuiApp {
                         .clicked()
                     {
                         self.contacts_view_open = false;
+                        self.tasks_view_open = false;
                         self.feed_modal_open = true;
                         self.trigger_feed_timeline_load();
+                    }
+
+                    ui.add_space(6.0);
+
+                    let (nav5_rect, nav5_resp) =
+                        ui.allocate_exact_size(Vec2::new(42.0, 42.0), Sense::click());
+                    if self.tasks_view_open {
+                        ui.painter().rect_filled(
+                            nav5_rect,
+                            Rounding::same(11.0),
+                            pal.primary.linear_multiply(0.18),
+                        );
+                        let pill = Rect::from_min_size(
+                            Pos2::new(nav5_rect.left() - 6.0, nav5_rect.center().y - 10.0),
+                            Vec2::new(3.5, 20.0),
+                        );
+                        ui.painter()
+                            .rect_filled(pill, Rounding::same(2.0), pal.primary);
+                    } else if nav5_resp.hovered() {
+                        ui.painter()
+                            .rect_filled(nav5_rect, Rounding::same(11.0), pal.bg_hover);
+                    }
+                    ui.painter().text(
+                        nav5_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        lucide::CHECK_CHECK,
+                        FontId::proportional(19.0),
+                        if self.tasks_view_open {
+                            pal.primary_hover
+                        } else {
+                            pal.text_secondary
+                        },
+                    );
+                    let tasks_badge = self.ai_tasks_badge_count();
+                    if tasks_badge > 0 {
+                        let badge_txt = if tasks_badge > 99 {
+                            "99+".to_string()
+                        } else {
+                            tasks_badge.to_string()
+                        };
+                        let badge_rect = Rect::from_center_size(
+                            Pos2::new(nav5_rect.right() - 6.0, nav5_rect.top() + 7.0),
+                            Vec2::new(if badge_txt.len() >= 2 { 19.0 } else { 15.0 }, 15.0),
+                        );
+                        ui.painter()
+                            .rect_filled(badge_rect, Rounding::same(7.5), pal.danger);
+                        ui.painter().text(
+                            badge_rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            badge_txt,
+                            FontId::proportional(9.8),
+                            Color32::WHITE,
+                        );
+                    }
+                    if nav5_resp
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .on_hover_text("Công việc (AI tách từ hội thoại)")
+                        .clicked()
+                    {
+                        self.toggle_tasks_page();
                     }
 
                     // Push bottom actions to the bottom of the Left Rail
@@ -665,6 +730,16 @@ impl ZaloGuiApp {
             self.render_video_player_modal(ctx, pal);
             self.render_doc_viewer_modal(ctx, pal);
             self.render_phone_lookup_modal(ctx, pal);
+            self.render_settings_modal(ctx, pal);
+            return;
+        }
+        if self.tasks_view_open {
+            self.render_tasks_page(ctx, pal);
+            self.render_profile_popover(ctx, pal);
+            self.render_wipe_confirm(ctx, pal);
+            self.render_logout_confirm(ctx, pal);
+            self.render_toast_overlay(ctx, pal);
+            self.render_call_overlay(ctx, pal);
             self.render_settings_modal(ctx, pal);
             return;
         }
@@ -1543,6 +1618,8 @@ impl ZaloGuiApp {
                     ReportConv(String),
                     /// Gán/bỏ thread vào Chat Folder (WaveA3).
                     AssignFolder(String, String, bool),
+                    /// Turn AI task reading on or off: (thread, name, enable, is_vanish).
+                    ToggleAi(String, String, bool, bool),
                 }
                 let mut pending_ctx_action: Option<ThreadCtxAction> = None;
                 let now_unix = crate::login::unix_now() as i64;
@@ -1977,6 +2054,11 @@ impl ZaloGuiApp {
                             let tid_cl = t.id.clone();
                             let tname_cl = t.name.clone();
                             let tgroup_cl = t.is_group;
+                            let ai_on_cl = self
+                                .ai_thread_states
+                                .get(&t.id)
+                                .is_some_and(|s| s.is_enabled);
+                            let vanish_cl = t.vanish.as_ref().is_some_and(|v| v.enabled());
                             let unread_now =
                                 self.unread_counts.get(&t.id).copied().unwrap_or(0) > 0;
                             let last_msg_id_cl =
@@ -2006,6 +2088,32 @@ impl ZaloGuiApp {
                                         tid_cl.clone(),
                                         tgroup_cl,
                                         !is_user_pinned,
+                                    ));
+                                    ui.close_menu();
+                                }
+
+                                let ai_label = if ai_on_cl {
+                                    "Tắt AI tách công việc"
+                                } else {
+                                    "Bật AI tách công việc"
+                                };
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(ai_label)
+                                                .size(13.5)
+                                                .color(pal.text_primary),
+                                        )
+                                        .frame(false)
+                                        .min_size(Vec2::new(195.0, 28.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    pending_ctx_action = Some(ThreadCtxAction::ToggleAi(
+                                        tid_cl.clone(),
+                                        tname_cl.clone(),
+                                        !ai_on_cl,
+                                        vanish_cl,
                                     ));
                                     ui.close_menu();
                                 }
@@ -2537,7 +2645,11 @@ impl ZaloGuiApp {
                                 });
                             }
                         }
+                        ThreadCtxAction::ToggleAi(tid, name, enable, is_vanish) => {
+                            self.request_ai_toggle(tid, name, enable, is_vanish);
+                        }
                         ThreadCtxAction::SetLabel(tid, lbl_opt) => {
+                            self.settings.ai_labeled_threads.retain(|id| id != &tid);
                             if let Some(lbl) = lbl_opt {
                                 self.settings.thread_labels.insert(tid, lbl.clone());
                                 self.show_toast(format!("🏷️ Đã phân loại: {lbl}"));
@@ -9325,6 +9437,7 @@ impl ZaloGuiApp {
         self.render_edit_history_modal(ctx, pal);
         self.render_folder_modal(ctx, pal);
         self.render_settings_modal(ctx, pal);
+        self.render_ai_consent_dialog(ctx, pal);
 
         if let Some((del_idx, del_tid, del_name, del_is_group, del_last_id)) =
             self.pending_delete_thread.clone()

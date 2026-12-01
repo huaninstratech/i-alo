@@ -78,6 +78,16 @@ Vì vậy mở app từ menu ứng dụng hay từ terminal ở bất kỳ thư 
 
 Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên sẽ tự chuyển key đó sang kho khoá. Nên đổi key sau khi chuyển, vì các bản sao cũ của tệp cấu hình vẫn còn key dạng chữ thường. Biến môi trường `CTDOZ_API_KEY` vẫn được ưu tiên hơn key trong kho khoá. Thiết kế: [ADR 0006](adr/0006-os-credential-storage.md).
 
+### 2.6. AI tách công việc từ hội thoại
+1. Trong **Cài đặt → Tiện ích → Trợ lý AI (LLM)**, bật **AI tách công việc**. Có thể bật thêm **Tự gắn nhãn phân loại** và đặt giới hạn lượt gọi mỗi giờ.
+2. Chuột phải một hội thoại → **Bật AI tách công việc**. Hộp thoại sẽ ghi rõ nội dung được gửi tới đâu. Có thể chọn phân tích ngay 30 tin gần nhất.
+3. Mở mục **Công việc** (biểu tượng ✓✓ trên thanh bên trái):
+   - Xem việc AI tìm được, theo các bộ lọc Đang mở, Quá hạn, Hôm nay, Đã xong, Đã bỏ qua.
+   - Mỗi việc có nút **Xong**, **Bỏ qua**, **Sửa hạn**, **Đến tin gốc**.
+   - **Chạy ngay** cho AI đọc một hội thoại ngay lập tức.
+
+AI chỉ đọc văn bản và tên người gửi của những hội thoại bạn đã bật; không đọc ảnh, tệp hay số điện thoại. Ứng dụng không bao giờ tự gửi tin nhắn. Tắt AI cho một hội thoại vẫn giữ lại các việc đã tìm được. Thiết kế: [ADR 0007](adr/0007-ai-tasks-from-conversations.md).
+
 ---
 
 ## 3. Giao diện dòng lệnh (TUI)

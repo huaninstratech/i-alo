@@ -29,6 +29,7 @@ mod modals;
 mod poll_card;
 mod reactions_dialog;
 mod stickers;
+mod tasks_panel;
 mod theme;
 #[cfg(target_os = "linux")]
 mod tray;
@@ -887,6 +888,20 @@ pub enum GuiEvent {
         status: Result<String, String>,
         clear_plaintext: bool,
     },
+    /// AI reading state of every thread of the active account.
+    AiThreadStates(Vec<crate::ai_tasks::ThreadState>),
+    /// Current AI task list of the active account.
+    AiTasksLoaded(Vec<crate::ai_tasks::AiTaskRow>),
+    /// AI tasks that just came due.
+    AiTasksDue(Vec<crate::ai_tasks::AiTaskRow>),
+    /// The AI suggests a label for a thread.
+    AiLabelSuggested {
+        thread_id: String,
+        label: String,
+        confidence: f64,
+    },
+    /// Vietnamese status of the AI scheduler (configuration or provider problems).
+    AiStatus(String),
     UpdateDownloadStatus {
         downloading: bool,
         message: String,
@@ -1374,6 +1389,16 @@ pub(crate) struct AppSettings {
     llm_api_key: String,
     #[serde(default)]
     llm_model: String,
+    /// Master switch for AI task extraction (ADR 0007); off by default.
+    ai_tasks_enabled: bool,
+    /// Apply AI label suggestions to threads without a manual label.
+    ai_auto_label: bool,
+    /// AI calls allowed per hour across all threads.
+    ai_max_calls_per_hour: u32,
+    /// Threads whose label the AI set; a manual label removes the thread from this list.
+    ai_labeled_threads: Vec<String>,
+    /// When the "Công việc" page was last opened (tasks created later count as new).
+    ai_tasks_seen_at_ms: i64,
     info_drawer_open: bool,
 }
 
@@ -1454,6 +1479,11 @@ impl Default for AppSettings {
             llm_base_url: String::new(),
             llm_api_key: String::new(),
             llm_model: String::new(),
+            ai_tasks_enabled: false,
+            ai_auto_label: false,
+            ai_max_calls_per_hour: 30,
+            ai_labeled_threads: Vec::new(),
+            ai_tasks_seen_at_ms: 0,
             info_drawer_open: false,
         }
     }
@@ -1901,6 +1931,16 @@ pub struct ZaloGuiApp {
     llm_key_draft: String,
     /// Masked "where the key comes from" line reported by the worker.
     llm_key_status: Option<String>,
+    /// "Công việc" page replaces the chat view while open.
+    tasks_view_open: bool,
+    ai_tasks: Vec<crate::ai_tasks::AiTaskRow>,
+    ai_thread_states: HashMap<String, crate::ai_tasks::ThreadState>,
+    ai_tasks_filter: tasks_panel::TasksFilter,
+    /// Pending consent dialog for turning AI reading on.
+    ai_consent: Option<tasks_panel::AiConsentDraft>,
+    ai_status_line: Option<String>,
+    /// `ai_tasks_seen_at_ms` before the page was opened, for the "Mới" markers.
+    ai_tasks_prev_seen_ms: i64,
     profile_menu_open: bool,
     /// "Xoá dữ liệu tin nhắn cục bộ" is pending confirmation (#21).
     wipe_confirm_open: bool,
@@ -2330,6 +2370,13 @@ impl ZaloGuiApp {
             llm_test_pending: false,
             llm_key_draft: String::new(),
             llm_key_status: None,
+            tasks_view_open: false,
+            ai_tasks: Vec::new(),
+            ai_thread_states: HashMap::new(),
+            ai_tasks_filter: tasks_panel::TasksFilter::default(),
+            ai_consent: None,
+            ai_status_line: None,
+            ai_tasks_prev_seen_ms: 0,
             profile_menu_open: false,
             wipe_confirm_open: false,
             logout_confirm_open: false,
@@ -2563,6 +2610,8 @@ impl ZaloGuiApp {
                 let _ = wtx.send(WorkerCmd::RequestQr);
             }
             let _ = wtx.send(WorkerCmd::CheckForUpdates { silent: true });
+            app.send_ai_config();
+            let _ = wtx.send(WorkerCmd::AiLoadState);
             let plaintext_key = zeroize::Zeroizing::new(app.settings.llm_api_key.clone());
             if plaintext_key.trim().is_empty() {
                 let _ = wtx.send(WorkerCmd::QueryLlmKeyStatus {
@@ -5458,6 +5507,58 @@ impl ZaloGuiApp {
                         Ok(line) => line,
                         Err(e) => format!("⚠️ {e}"),
                     });
+                }
+                GuiEvent::AiThreadStates(states) => {
+                    self.ai_thread_states = states
+                        .into_iter()
+                        .map(|s| (s.thread_id.clone(), s))
+                        .collect();
+                }
+                GuiEvent::AiTasksLoaded(rows) => {
+                    self.ai_tasks = rows;
+                }
+                GuiEvent::AiTasksDue(rows) => {
+                    if let Some(first) = rows.first() {
+                        if self.settings.enable_notifications
+                            && self.settings.play_notification_sound
+                        {
+                            crate::media::play_notification_chime();
+                        }
+                        let extra = if rows.len() > 1 {
+                            format!(" (+{} việc khác)", rows.len() - 1)
+                        } else {
+                            String::new()
+                        };
+                        let text = format!("⏰ Đến hạn: {}{extra}", first.title);
+                        let shown = self.mask_toast_if_locked("⏰ Có công việc đến hạn", text);
+                        self.show_toast(shown);
+                    }
+                }
+                GuiEvent::AiLabelSuggested {
+                    thread_id,
+                    label,
+                    confidence,
+                } => {
+                    let manual = self.settings.thread_labels.contains_key(&thread_id)
+                        && !self.settings.ai_labeled_threads.contains(&thread_id);
+                    let applies = self.settings.ai_auto_label
+                        && !manual
+                        && confidence >= crate::ai_tasks::AUTO_LABEL_CONFIDENCE
+                        && label != "Trả lời sau"
+                        && self.settings.thread_labels.get(&thread_id) != Some(&label);
+                    if applies {
+                        self.settings.thread_labels.insert(thread_id.clone(), label);
+                        if !self.settings.ai_labeled_threads.contains(&thread_id) {
+                            self.settings.ai_labeled_threads.push(thread_id);
+                        }
+                        self.settings.save();
+                    }
+                }
+                GuiEvent::AiStatus(status) => {
+                    if self.ai_status_line.as_deref() != Some(status.as_str()) {
+                        self.show_toast(status.clone());
+                    }
+                    self.ai_status_line = Some(status);
                 }
                 GuiEvent::UpdateCheckFinished { result, silent } => {
                     self.update_checking = false;
