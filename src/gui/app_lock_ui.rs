@@ -421,7 +421,7 @@ fn quick_defaults_summary(
 }
 
 /// Persist `app_lock.json` atomically and log any storage failure without panicking.
-fn persist_app_lock_config(cfg: &AppLockConfig) -> Result<(), String> {
+pub(super) fn persist_app_lock_config(cfg: &AppLockConfig) -> Result<(), String> {
     cfg.save_default().map_err(|err| {
         let msg = err.to_string();
         crate::logger::log_error("app_lock", &msg);
