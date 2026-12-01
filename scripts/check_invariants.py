@@ -50,6 +50,7 @@ STRICT_NON_GUI_MODULES = [
     ROOT / "src/app_lock.rs",
     ROOT / "src/chat.rs",
     ROOT / "src/cloud/config.rs",
+    ROOT / "src/cloud/mirror.rs",
     ROOT / "src/cloud/mod.rs",
     ROOT / "src/cloud/s3.rs",
     ROOT / "src/cloud/sigv4.rs",

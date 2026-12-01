@@ -2,6 +2,7 @@
 //! connection probe (ADR 0008).
 
 pub mod config;
+pub mod mirror;
 pub mod s3;
 pub mod sigv4;
 

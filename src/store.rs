@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::chat::{ChatMessage, Thread};
 
 /// Schema version this build writes (`PRAGMA user_version`); newer databases are refused.
-pub const CURRENT_SCHEMA_VERSION: i64 = 3;
+pub const CURRENT_SCHEMA_VERSION: i64 = 4;
 
 /// Schema step 3: AI task extraction (ADR 0007).
 ///
@@ -67,6 +67,62 @@ const AI_TASKS_SCHEMA_V3: &str = "
         new_tasks INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_ai_runs_started ON ai_runs (started_at_ms);
+";
+
+/// Schema step 4: IDrive e2 media mirror (ADR 0008).
+///
+/// Triggers queue every message whose `raw_json` carries an attachment URL while
+/// `cloud_state.mirror_enqueue = '1'`, so all write paths (poll, history, Sync V2, import)
+/// feed the mirror without code at each call site. `raw_json` itself is never rewritten.
+const MEDIA_MIRROR_SCHEMA_V4: &str = "
+    CREATE TABLE IF NOT EXISTS cloud_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS media_mirror_queue (
+        msg_id TEXT PRIMARY KEY,
+        ts INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_media_mirror_queue_ts ON media_mirror_queue (ts DESC);
+    CREATE TABLE IF NOT EXISTS media_objects (
+        msg_id TEXT NOT NULL,
+        slot TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        source_url TEXT NOT NULL,
+        url_hash TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'uploaded', 'gone', 'failed', 'skipped')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at_ms INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        sha256 TEXT,
+        zalo_dead_at_ms INTEGER,
+        msg_ts INTEGER NOT NULL DEFAULT 0,
+        updated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (msg_id, slot)
+    );
+    CREATE INDEX IF NOT EXISTS idx_media_objects_status ON media_objects (status, next_attempt_at_ms);
+    CREATE INDEX IF NOT EXISTS idx_media_objects_url ON media_objects (url_hash);
+    CREATE TABLE IF NOT EXISTS media_blobs (
+        sha256 TEXT PRIMARY KEY,
+        object_key TEXT NOT NULL,
+        bytes INTEGER NOT NULL,
+        mime TEXT NOT NULL DEFAULT '',
+        uploaded_at_ms INTEGER NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS trg_media_mirror_insert AFTER INSERT ON messages
+    WHEN (NEW.raw_json LIKE '%\"link_url\"%' OR NEW.raw_json LIKE '%\"link_thumb\"%')
+        AND (SELECT value FROM cloud_state WHERE key = 'mirror_enqueue') = '1'
+    BEGIN
+        INSERT OR IGNORE INTO media_mirror_queue (msg_id, ts) VALUES (NEW.msg_id, NEW.ts);
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_media_mirror_update AFTER UPDATE OF raw_json ON messages
+    WHEN NEW.raw_json IS NOT OLD.raw_json
+        AND (NEW.raw_json LIKE '%\"link_url\"%' OR NEW.raw_json LIKE '%\"link_thumb\"%')
+        AND (SELECT value FROM cloud_state WHERE key = 'mirror_enqueue') = '1'
+    BEGIN
+        INSERT OR IGNORE INTO media_mirror_queue (msg_id, ts) VALUES (NEW.msg_id, NEW.ts);
+    END;
 ";
 
 /// Read `PRAGMA user_version`.
@@ -388,6 +444,7 @@ impl MessageStore {
                 }
                 2 => Self::heal_sync_v2_misdecoded_rows(&tx)?,
                 3 => tx.execute_batch(AI_TASKS_SCHEMA_V3)?,
+                4 => tx.execute_batch(MEDIA_MIRROR_SCHEMA_V4)?,
                 _ => anyhow::bail!("Thiếu bước nâng cấp cơ sở dữ liệu lên phiên bản {next}"),
             }
             tx.pragma_update(None, "user_version", next)?;

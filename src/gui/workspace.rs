@@ -7848,13 +7848,9 @@ impl ZaloGuiApp {
                                                         .timeout(std::time::Duration::from_secs(60))
                                                         .build();
                                                     if let Ok(client) = client {
-                                                        if let Ok(resp) = client.get(&url_clone).send().await {
-                                                            if resp.status().is_success() {
-                                                                if let Ok(bytes) = resp.bytes().await {
-                                                                    if !bytes.is_empty() {
-                                                                        let _ = std::fs::write(&target_path, &bytes);
-                                                                    }
-                                                                }
+                                                        if let Ok((bytes, _)) = crate::cloud::mirror::fetch_or_mirror(&client, &url_clone).await {
+                                                            if !bytes.is_empty() {
+                                                                let _ = std::fs::write(&target_path, &bytes);
                                                             }
                                                         }
                                                     }
@@ -10365,11 +10361,10 @@ fn play_voice_attachment(url: &str, file_name: &str, msg_id: &str, download_dir:
                             .timeout(std::time::Duration::from_secs(25))
                             .build()
                             .ok()?;
-                        let resp = client.get(url).send().await.ok()?;
-                        if !resp.status().is_success() {
-                            return None;
-                        }
-                        resp.bytes().await.ok().map(|b| b.to_vec())
+                        crate::cloud::mirror::fetch_or_mirror(&client, url)
+                            .await
+                            .ok()
+                            .map(|(bytes, _)| bytes)
                     })
                 })
         })
