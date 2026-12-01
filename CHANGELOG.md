@@ -5,6 +5,28 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-01
+
+### Added (Tính năng mới)
+- **AI tách công việc từ hội thoại:**
+  - Chuột phải một hội thoại → **Bật AI tách công việc**. AI chỉ đọc văn bản và tên người gửi của những hội thoại bạn bật, và không bao giờ tự gửi tin.
+  - Kết quả nằm ở mục **Công việc** trên thanh bên trái: bộ lọc, Xong / Bỏ qua / Sửa hạn / Đến tin gốc, nhắc khi đến hạn, tuỳ chọn tự gắn nhãn hội thoại.
+  - Xem [ADR 0007](docs/adr/0007-ai-tasks-from-conversations.md).
+- **DeepSeek qua gói OpenCode Go:** nút cài sẵn trong Cài đặt → Tiện ích → Trợ lý AI (model `deepseek-v4.1-flash`).
+- **Lưu trữ đám mây IDrive e2** (Cài đặt → Lưu trữ đám mây), xem [ADR 0008](docs/adr/0008-idrive-e2-media-and-backup.md):
+  - Kiểm tra kết nối 5 bước, gồm cả bước chứng minh bucket riêng tư.
+  - Tự chép ảnh, ghi âm, tài liệu, video lên e2. Khi link Zalo hết hạn, app tự lấy bản trên e2.
+  - Sao lưu tin nhắn đã mã hoá AES-256-GCM, có khoá khôi phục, tự sao lưu định kỳ, khôi phục kiểu gộp.
+
+### Changed (Thay đổi)
+- API key AI lưu trong kho khoá hệ điều hành (Windows Credential Manager) và tự chuyển ra khỏi `app_settings.json`. Nên đổi key sau lần cập nhật này. Xem [ADR 0006](docs/adr/0006-os-credential-storage.md).
+- "Kiểm tra kết nối" AI gửi yêu cầu thật và báo model cùng độ trễ.
+- Cấu hình AI trong Cài đặt được dùng cho cả agent dòng lệnh và giao diện dòng lệnh.
+
+### Security (Bảo mật)
+- Cơ sở dữ liệu tin nhắn từ chối mở khi được tạo bởi bản i-alo mới hơn. Mỗi bước nâng cấp chạy trong một transaction.
+- Ảnh hết hạn (1–2 px) không còn bị lưu vào cache vĩnh viễn.
+
 ## [0.1.5] - 2026-12-01
 
 Bản phát hành đầu tiên dưới tên **i-alo**, tách từ ctdozlite v0.1.4 của ctdoteam1110.
