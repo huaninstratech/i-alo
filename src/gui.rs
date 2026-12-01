@@ -3,7 +3,7 @@
 //! Designed with the UI/UX Pro Max Minimalism & Swiss Style system:
 //! - Zero-idle-CPU reactive architecture (event-driven repaint, zero per-frame Thread cloning)
 //! - Custom vector icons rendered via `egui::Painter` (zero texture/SVG bloat)
-//! - High-contrast Light & Dark semantic color tokens (`#0068FF` / `#2563EB` primary, `#059669` online accent)
+//! - High-contrast Light & Dark semantic color tokens (`#2563EB` brand primary, `#059669` online accent)
 //! - Filterable conversation sidebar (`Tất cả`, `Cá nhân`, `Nhóm`), avatar badges, and grouped chat bubbles
 //! - Built-in Zalo Sticker rendering & picker (`[Nhãn dán]`)
 
@@ -1354,6 +1354,8 @@ pub(crate) struct AppSettings {
     friend_src_group: bool,
     friend_src_card: bool,
     pub(crate) theme_mode: String, // "light" | "dark" | "system"
+    /// Set once the one-time switch from the old dark default to light (i-alo 0.1.9) ran.
+    pub(crate) light_default_applied: bool,
     pub(crate) use_avatar_as_wallpaper: bool,
     pub(crate) font_family: String,
     pub(crate) font_scale: f32,
@@ -1459,7 +1461,8 @@ impl Default for AppSettings {
             friend_src_qr: true,
             friend_src_group: true,
             friend_src_card: true,
-            theme_mode: "dark".into(),
+            theme_mode: "light".into(),
+            light_default_applied: false,
             use_avatar_as_wallpaper: false,
             font_family: "default".into(),
             font_scale: 1.0,
@@ -1550,7 +1553,23 @@ impl AppSettings {
             .unwrap_or_default();
         settings.normalize_muted_threads_at(crate::login::unix_now() as i64);
         crate::storage_manager::set_storage_root(&settings.storage_root);
+        if settings.apply_light_default() {
+            settings.save();
+        }
         settings
+    }
+
+    /// One-time move from the old dark default to the light default. Returns `true` when the
+    /// settings changed; a later choice of "Tối" in Cài đặt → Giao diện is kept.
+    pub(crate) fn apply_light_default(&mut self) -> bool {
+        if self.light_default_applied {
+            return false;
+        }
+        if self.theme_mode == "dark" {
+            self.theme_mode = "light".into();
+        }
+        self.light_default_applied = true;
+        true
     }
 
     fn save(&self) {

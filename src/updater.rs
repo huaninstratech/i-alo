@@ -221,7 +221,7 @@ fn staging_file(destination: &Path) -> Result<(PathBuf, File), String> {
         .ok_or("Đường dẫn cập nhật thiếu thư mục")?;
     for _ in 0..100 {
         let id = NEXT_STAGE.fetch_add(1, Ordering::Relaxed);
-        let path = parent.join(format!(".ctdo-update-{}-{id}", std::process::id()));
+        let path = parent.join(format!(".i-alo-update-{}-{id}", std::process::id()));
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]

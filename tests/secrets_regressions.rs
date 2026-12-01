@@ -2,7 +2,9 @@ use zalo_rust::auth::{mask, resolve_key_with, KeySource};
 use zalo_rust::secrets::{MemoryStore, SecretStore, LLM_API_KEY, MAX_SECRET_BYTES};
 
 fn env_key_present() -> bool {
-    std::env::var("CTDOZ_API_KEY").is_ok_and(|k| !k.trim().is_empty())
+    ["I_ALO_LLM_API_KEY", "CTDOZ_API_KEY"]
+        .iter()
+        .any(|v| std::env::var(v).is_ok_and(|k| !k.trim().is_empty()))
 }
 
 #[test]

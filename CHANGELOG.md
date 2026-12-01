@@ -5,6 +5,16 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Changed (Thay đổi)
+- **Icon mới của i-alo:** bong bóng chat trắng có chữ "i" và sóng "a lô" trên nền xanh, thay biểu tượng chữ "Z" cũ. Áp dụng cho cửa sổ, thanh tác vụ, exe, trình cài Windows, gói Linux và macOS. Nguồn vector: `src/assets/app_icon.svg`.
+- **Giao diện sáng là mặc định:**
+  - Lần mở đầu tiên sau khi cập nhật, máy đang dùng giao diện tối tự chuyển sang sáng (chỉ một lần). Vẫn chọn lại "Tối" được trong Cài đặt → Giao diện.
+  - Màu nhấn đổi sang xanh thương hiệu i-alo `#2563EB`, lấy từ icon, thay cho xanh Zalo.
+- **Bỏ tên cũ ctdoz trong giao diện:**
+  - Biến môi trường cho AI đổi thành `I_ALO_LLM_BASE_URL` / `I_ALO_LLM_API_KEY` / `I_ALO_LLM_MODEL`. Tên cũ `CTDOZ_*` vẫn được đọc nếu chưa đặt tên mới.
+  - Tệp tạm khi cập nhật đổi thành `.i-alo-update-*`.
+  - Dòng bản quyền của exe và trình cài ghi i-alo. Tên tác giả gốc ctdozlite vẫn được giữ, vì giấy phép MIT/Apache yêu cầu.
+
 ## [0.1.8] - 2026-12-01
 
 ### Fixed (Sửa lỗi)

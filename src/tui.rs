@@ -1501,7 +1501,7 @@ impl<'a> TuiApp<'a> {
                                 let _ = st2.push_script_log(&tid, "privacy", "info", "TUI /sum WITH attachments (consent on)");
                             }
                         }
-                        // Unified provider: env/CTDOZ_* > opencode.json > ollama local.
+                        // Unified provider: env I_ALO_LLM_* > opencode.json > ollama local.
                         let p = if let Some((url, id)) = ov.clone() {
                             let (key, _) = crate::auth::resolve_key(&std::fs::read_to_string("app_settings.json").ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).and_then(|v| v.get("llm_api_key").and_then(|k| k.as_str()).map(str::to_string)).unwrap_or_default());
                             crate::llm::UnifiedProvider::from_parts(&url, &key, &id, "manual")

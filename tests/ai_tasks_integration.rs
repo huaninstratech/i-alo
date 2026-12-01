@@ -436,7 +436,7 @@ fn one_shot_server(body: &'static str) -> (String, std::thread::JoinHandle<Strin
 
 #[test]
 fn a_forced_tick_turns_a_message_into_a_task() {
-    if std::env::var("CTDOZ_BASE_URL").is_ok_and(|v| !v.is_empty()) {
+    if zalo_rust::llm::llm_env("BASE_URL").is_some() {
         return;
     }
     let dir = std::env::temp_dir().join(format!("i-alo-ai-tick-{}", std::process::id()));
@@ -588,7 +588,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 
 #[test]
 fn summary_needs_consent_for_this_host_and_sends_nothing_without_it() {
-    if std::env::var("CTDOZ_BASE_URL").is_ok_and(|v| !v.is_empty()) {
+    if zalo_rust::llm::llm_env("BASE_URL").is_some() {
         return;
     }
     std::env::set_var("CTDOZ_API_KEY", "sk-test-tick");
@@ -634,7 +634,7 @@ fn summary_needs_consent_for_this_host_and_sends_nothing_without_it() {
 
 #[test]
 fn summary_reads_recent_messages_records_a_run_and_respects_the_hourly_limit() {
-    if std::env::var("CTDOZ_BASE_URL").is_ok_and(|v| !v.is_empty()) {
+    if zalo_rust::llm::llm_env("BASE_URL").is_some() {
         return;
     }
     std::env::set_var("CTDOZ_API_KEY", "sk-test-tick");

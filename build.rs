@@ -197,7 +197,7 @@ fn build_vs_version_info(pkg_ver: &str) -> Vec<u8> {
         ("FileDescription", "i-alo Native Desktop Client"),
         ("FileVersion", ver_quad.as_str()),
         ("InternalName", "i-alo.exe"),
-        ("LegalCopyright", "Copyright (c) 2026 ctdoteam1110 (MIT OR Apache-2.0)"),
+        ("LegalCopyright", "Copyright (c) 2026 i-alo; based on ctdozlite (c) 2026 ctdoteam1110 (MIT OR Apache-2.0)"),
         ("OriginalFilename", "i-alo.exe"),
         ("ProductName", "i-alo"),
         ("ProductVersion", pkg_ver),

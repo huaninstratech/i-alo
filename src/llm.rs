@@ -112,14 +112,22 @@ pub fn resolve_endpoint(overrides: (&str, &str, &str)) -> LlmEndpoint {
     }
 }
 
-/// Resolve an endpoint only from explicit settings or `CTDOZ_BASE_URL` / `CTDOZ_MODEL`.
+/// Read `I_ALO_LLM_<name>`, falling back to the pre-rename `CTDOZ_<name>`; empty counts as unset.
+pub fn llm_env(name: &str) -> Option<String> {
+    [format!("I_ALO_LLM_{name}"), format!("CTDOZ_{name}")]
+        .iter()
+        .filter_map(|var| std::env::var(var).ok())
+        .find(|v| !v.trim().is_empty())
+}
+
+/// Resolve an endpoint only from explicit settings or `I_ALO_LLM_BASE_URL` / `I_ALO_LLM_MODEL`.
 ///
 /// Unlike [`resolve_endpoint`] it never falls back to opencode.json or a local Ollama, so
 /// the host a user consented to is the host that receives their messages. Returns `None`
 /// when the base URL or model is missing or the URL is not `http(s)`.
 pub fn resolve_endpoint_strict(base_url: &str, api_key: &str, model: &str) -> Option<LlmEndpoint> {
-    let env_url = std::env::var("CTDOZ_BASE_URL").unwrap_or_default();
-    let env_model = std::env::var("CTDOZ_MODEL").unwrap_or_default();
+    let env_url = llm_env("BASE_URL").unwrap_or_default();
+    let env_model = llm_env("MODEL").unwrap_or_default();
     let (url, url_from_env) = if env_url.trim().is_empty() {
         (base_url.trim(), false)
     } else {
@@ -777,8 +785,8 @@ impl UnifiedProvider {
     /// Resolve from settings triple (empty strings = unset → fall through).
     /// Key order: env → OS keychain → settings field.
     pub fn from_settings(base_url: &str, api_key: &str, model: &str) -> Self {
-        let env_url = std::env::var("CTDOZ_BASE_URL").unwrap_or_default();
-        let env_model = std::env::var("CTDOZ_MODEL").unwrap_or_default();
+        let env_url = llm_env("BASE_URL").unwrap_or_default();
+        let env_model = llm_env("MODEL").unwrap_or_default();
         let url = if !env_url.trim().is_empty() {
             env_url
         } else {

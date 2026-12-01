@@ -1,6 +1,6 @@
 //! API key storage for LLM providers (i-alo's own auth, NOT opencode's).
 //!
-//! Priority: env (`CTDOZ_API_KEY` / per-vendor `<NAME>_API_KEY`) → OS credential store
+//! Priority: env (`I_ALO_LLM_API_KEY`, old `CTDOZ_API_KEY`, per-vendor `<NAME>_API_KEY`) → OS credential store
 //! (`i-alo/llm-api-key`, see [`crate::secrets`]) → settings field. Never reads another
 //! app's auth files.
 //!
@@ -26,7 +26,7 @@ pub enum KeySource {
 }
 
 /// Resolve the effective key against `store`. `settings_key`: value from app_settings.json.
-/// If `env_name` is Some, that env var wins over generic `CTDOZ_API_KEY`.
+/// If `env_name` is Some, that env var wins over the generic `I_ALO_LLM_API_KEY`.
 pub fn resolve_key_with(
     store: &dyn SecretStore,
     settings_key: &str,
@@ -39,10 +39,8 @@ pub fn resolve_key_with(
             }
         }
     }
-    if let Ok(k) = std::env::var("CTDOZ_API_KEY") {
-        if !k.trim().is_empty() {
-            return (k, KeySource::Env);
-        }
+    if let Some(k) = crate::llm::llm_env("API_KEY") {
+        return (k, KeySource::Env);
     }
     if let Ok(Some(k)) = store.get(LLM_API_KEY) {
         if !k.trim().is_empty() {
