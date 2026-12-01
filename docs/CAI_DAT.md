@@ -1,6 +1,6 @@
 # Hướng dẫn cài đặt ctdozlite
 
-Tải bản mới nhất tại **[GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases)**. Mỗi bản phát hành đính kèm đầy đủ gói cho Linux, Windows và macOS; tên file chứa số phiên bản (dạng `x.y.z`).
+Tải bản mới nhất tại **[GitHub Releases](https://github.com/huaninstratech/i-alo/releases)**. Mỗi bản phát hành đính kèm đầy đủ gói cho Linux, Windows và macOS; tên file chứa số phiên bản (dạng `x.y.z`).
 
 > Trong các lệnh bên dưới, thay `<version>` bằng số phiên bản trong tên file bạn đã tải.
 
@@ -80,12 +80,16 @@ Nếu Windows SmartScreen hoặc Microsoft Defender cảnh báo ứng dụng mã
 
 ## Cập nhật
 
-Bản này **không tự kiểm tra và không tự tải cập nhật** ([ADR 0005](adr/0005-disable-upstream-updates.md)):
+App chỉ nhận cập nhật từ **[huaninstratech/i-alo](https://github.com/huaninstratech/i-alo/releases)**, không bao giờ từ repo gốc ([ADR 0005](adr/0005-own-release-feed.md)):
 
-- App không gửi request nào tới GitHub, kể cả lúc khởi động hay định kỳ.
-- Nút **Kiểm tra cập nhật** và lệnh `ctdozlite --check-update` chỉ báo rằng tính năng đã tắt.
+- App kiểm tra lúc khởi động và sau đó mỗi 30 phút. Có bản mới thì hiện hộp thoại **Có bản cập nhật mới** kèm nút **⬇ Cập nhật ngay**.
+- App chỉ cài khi bản phát hành công bố mã SHA-256 của tệp (`latest.json` hoặc `SHA256SUMS.txt`) và mã băm khớp với tệp tải về.
+- Kiểm tra từ dòng lệnh: `ctdozlite --check-update`.
 
-Muốn lên bản mới, hãy lấy mã nguồn mới nhất của bản này rồi build lại.
+Phát hành một bản mới trên `huaninstratech/i-alo` (GitHub Actions trên repo này đang tắt):
+
+1. Bật Actions trong **Settings → Actions → General**.
+2. Đẩy tag `vX.Y.Z` lớn hơn phiên bản đang chạy. Workflow `ci-release.yml` sẽ build mọi gói, tạo `SHA256SUMS.txt` và `latest.json`.
 
 ## macOS (Apple Silicon M1/M2/M3/M4 & Intel)
 

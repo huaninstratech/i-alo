@@ -35,6 +35,6 @@ What we will do, in one paragraph, present tense.
 
 | ADR | Title | Status |
 | :--- | :--- | :--- |
-| [0005](0005-disable-upstream-updates.md) | Tắt kiểm tra và tải cập nhật từ GitHub gốc | Proposed |
+| [0005](0005-own-release-feed.md) | Nhận cập nhật từ repo `huaninstratech/i-alo` thay vì repo gốc | Proposed |
 
 Related domain language lives in [`/GLOSSARY.md`](../../GLOSSARY.md).
