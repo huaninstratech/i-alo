@@ -88,6 +88,16 @@ Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên s
 
 AI chỉ đọc văn bản và tên người gửi của những hội thoại bạn đã bật; không đọc ảnh, tệp hay số điện thoại. Ứng dụng không bao giờ tự gửi tin nhắn. Tắt AI cho một hội thoại vẫn giữ lại các việc đã tìm được. Thiết kế: [ADR 0007](adr/0007-ai-tasks-from-conversations.md).
 
+### 2.7. Lưu trữ đám mây (IDrive e2)
+1. Trong IDrive e2: tạo một bucket ở chế độ **riêng tư** và một access key có quyền với bucket đó.
+2. Vào **Cài đặt → Lưu trữ đám mây** rồi điền:
+   - **Endpoint** (ví dụ `https://s3.us-west-1.idrivee2.com`);
+   - **Region**, **Bucket**, **Access key ID**;
+   - **Secret access key**: lưu vào Windows Credential Manager, không nằm trong tệp cấu hình.
+3. Bấm **Lưu**, rồi bấm **Kiểm tra kết nối**. Phải thấy đủ 5 dấu ✅: kết nối, ghi thử, đọc lại, bucket riêng tư, xoá tệp thử. Nếu bước "Bucket riêng tư" báo lỗi, hãy tắt quyền đọc công khai của bucket.
+
+Chép ảnh, ghi âm, tệp, video và sao lưu tin nhắn (đã mã hoá) lên e2 sẽ có ở các bản tiếp theo, dùng đúng cấu hình này. Thiết kế: [ADR 0008](adr/0008-idrive-e2-media-and-backup.md).
+
 ---
 
 ## 3. Giao diện dòng lệnh (TUI)
