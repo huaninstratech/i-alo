@@ -96,7 +96,14 @@ AI chỉ đọc văn bản và tên người gửi của những hội thoại b
    - **Secret access key**: lưu vào Windows Credential Manager, không nằm trong tệp cấu hình.
 3. Bấm **Lưu**, rồi bấm **Kiểm tra kết nối**. Phải thấy đủ 5 dấu ✅: kết nối, ghi thử, đọc lại, bucket riêng tư, xoá tệp thử. Nếu bước "Bucket riêng tư" báo lỗi, hãy tắt quyền đọc công khai của bucket.
 
-Chép ảnh, ghi âm, tệp, video và sao lưu tin nhắn (đã mã hoá) lên e2 sẽ có ở các bản tiếp theo, dùng đúng cấu hình này. Thiết kế: [ADR 0008](adr/0008-idrive-e2-media-and-backup.md).
+**Chép tệp lên e2:** trong cùng tab, bật **Tự chép tệp đính kèm lên e2** và chọn loại tệp (Ảnh, Ghi âm, Tài liệu, Video).
+- Có thể bật **Chép cả tệp của tin nhắn cũ** và đặt giới hạn dung lượng mỗi tệp.
+- App chép trong nền khoảng mỗi 45 giây, tin mới nhất trước, để kịp trước khi link Zalo hết hạn. Tệp trùng nội dung chỉ lưu một lần.
+- Khi link Zalo đã hết hạn, ảnh, video, ghi âm và tệp sẽ tự lấy từ e2.
+- Bảng số liệu cho biết số tệp đã chép, đang chờ, đã mất trên Zalo (link hết hạn trước khi kịp chép) và bị lỗi. Nút **Thử lại mục lỗi** đưa các mục lỗi vào hàng chờ lại.
+- Chỉ máy giữ phiên Zalo mới chép; máy client của chế độ máy đại diện không chép.
+
+Sao lưu tin nhắn (đã mã hoá) lên e2 sẽ có ở bản tiếp theo. Thiết kế: [ADR 0008](adr/0008-idrive-e2-media-and-backup.md).
 
 ---
 
