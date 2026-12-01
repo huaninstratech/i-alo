@@ -5,6 +5,13 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Fixed (Sửa lỗi)
+- **Đồng bộ tin nhắn từ điện thoại Android báo "Điện thoại báo lỗi đồng bộ":**
+  - App coi mọi sự kiện `transfer_error` là lỗi. Thực ra điện thoại dùng sự kiện này để báo trạng thái "đang hoạt động" / "đang chạy nền". Nay app xử lý giống Zalo PC: chỉ `error_code` khác 0 mới là lỗi.
+  - Chỉ nhận sự kiện của đúng yêu cầu đồng bộ do máy này gửi (khớp `pc_name` và khoá công khai). Không còn nhận nhầm sự kiện của Zalo PC cài cùng máy, hay sự kiện cũ được gửi lại mỗi lần đăng nhập.
+  - `sync_debug.log` ghi thêm mã trạng thái, mã lỗi và kết quả nhập gói tin. Dòng chẩn đoán xem trước tin nhắn chỉ ghi một lần cho mỗi tin, thay vì mỗi giây.
+  - Ghi chú dịch ngược: [re-notes/45](re-notes/45_phone_sync_v1_events.md).
+
 ## [0.1.7] - 2026-12-01
 
 ### Added (Tính năng mới)

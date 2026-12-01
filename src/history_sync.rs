@@ -219,6 +219,21 @@ pub fn get_sync_keys() -> Option<(rsa::RsaPrivateKey, String)> {
 pub fn get_sync_public_key() -> Option<String> {
     CURRENT_SYNC_KEYS.lock().ok().and_then(|g| g.as_ref().map(|(_, pub_k)| pub_k.clone()))
 }
+/// `(pc_name, public_key)` of the V1 `pull_mobile_msg` request this process is waiting on.
+static V1_SYNC_IDENTITY: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+/// Remember, or forget with `None`, the V1 request whose phone events this process accepts.
+pub fn set_v1_sync_identity(identity: Option<(String, String)>) {
+    if let Ok(mut g) = V1_SYNC_IDENTITY.lock() {
+        *g = identity;
+    }
+}
+
+/// The V1 request in flight, if any.
+pub fn v1_sync_identity() -> Option<(String, String)> {
+    V1_SYNC_IDENTITY.lock().ok().and_then(|g| g.clone())
+}
+
 /// Clear the active sync keys once sync is finalized.
 pub fn clear_sync_keys() {
     if let Ok(mut g) = CURRENT_SYNC_KEYS.lock() {
@@ -433,6 +448,7 @@ where
                 "V2 không phản hồi sau 5.5s (Android / V1) -> chuyển sang pull_mobile_msg (cmd 12000)",
             );
             if !pub_key.is_empty() {
+                set_v1_sync_identity(Some((s.computer_name.clone(), pub_key.clone())));
                 match chat::request_phone_sync(s, &pub_key).await {
                     Ok(resp) => {
                         let ec = resp
@@ -449,6 +465,7 @@ where
                                 "📲 Đã gửi yêu cầu đồng bộ tới Zalo trên điện thoại — hãy mở Zalo trên điện thoại và bấm 'Đồng bộ'…".to_string(),
                             );
                         } else {
+                            set_v1_sync_identity(None);
                             let em = resp
                                 .get("error_message")
                                 .and_then(|v| v.as_str())
@@ -459,6 +476,7 @@ where
                         }
                     }
                     Err(e) => {
+                        set_v1_sync_identity(None);
                         crate::logger::log_sync(&format!("V1 pull_mobile_msg FAIL: {e}"));
                         let err = format!("⚠️ Không gửi được yêu cầu đồng bộ tới điện thoại: {e}");
                         set_last_phone_sync_error(Some(err.clone()));
@@ -1483,6 +1501,7 @@ static NOISED_TO_THREAD_ID: std::sync::LazyLock<
 
 /// Xóa toàn bộ state/key đồng bộ điện thoại trong bộ nhớ khi chuyển/đăng xuất tài khoản.
 pub fn reset_for_account_switch() {
+    set_v1_sync_identity(None);
     set_latest_mobile_temp_key("");
     set_last_mobile_sync_status(None);
     set_last_phone_sync_error(None);
