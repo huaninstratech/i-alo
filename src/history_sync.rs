@@ -999,10 +999,8 @@ pub async fn import_mobile_backup_container(
     let mut payload = Vec::new();
     lzma_rs::xz_decompress(&mut cursor, &mut payload)?;
 
-    let temp_dir = std::env::temp_dir().join(format!(
-        "ctdozlite_sync_{}",
-        crate::param_cipher::random_hex(8)
-    ));
+    let temp_dir =
+        std::env::temp_dir().join(format!("i-alo_sync_{}", crate::param_cipher::random_hex(8)));
     let _ = std::fs::create_dir_all(&temp_dir);
 
     let mut curr_offset = 0;

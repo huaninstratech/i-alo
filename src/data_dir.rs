@@ -9,9 +9,9 @@ static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 /// Where the default (non `--data-dir`) storage lives on each platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform<'a> {
-    /// `~/Library/Application Support/ctdozlite`.
+    /// `~/Library/Application Support/i-alo`.
     MacOs,
-    /// `$XDG_DATA_HOME/ctdozlite`, else `~/.local/share/ctdozlite`.
+    /// `$XDG_DATA_HOME/i-alo`, else `~/.local/share/i-alo`.
     Linux { xdg_data_home: Option<&'a Path> },
     /// The working directory (legacy behaviour, kept for Windows).
     Other,
@@ -101,7 +101,7 @@ pub fn resolve(
     };
     let (base, is_private) = match platform {
         Platform::MacOs => (
-            absolute_home()?.join("Library/Application Support/ctdozlite"),
+            absolute_home()?.join("Library/Application Support/i-alo"),
             true,
         ),
         Platform::Linux { xdg_data_home } => {
@@ -112,7 +112,7 @@ pub fn resolve(
                 Some(dir) => dir.to_path_buf(),
                 None => absolute_home()?.join(".local/share"),
             };
-            (data_home.join("ctdozlite"), true)
+            (data_home.join("i-alo"), true)
         }
         Platform::Other => (cwd.to_path_buf(), false),
     };
@@ -297,7 +297,7 @@ pub fn migrate_legacy_data(target: &Path, candidates: &[PathBuf]) -> Result<Opti
     std::fs::create_dir_all(parent)
         .with_context(|| format!("Không tạo được {}", parent.display()))?;
     let staging = parent.join(format!(
-        ".ctdozlite-migrating-{}-{}",
+        ".i-alo-migrating-{}-{}",
         std::process::id(),
         NEXT_FILE.fetch_add(1, Ordering::Relaxed)
     ));

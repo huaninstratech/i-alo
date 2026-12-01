@@ -596,7 +596,7 @@ impl ChatMessage {
     }
 }
 
-/// Sửa tin đã gửi: Zalo không có endpoint edit-in-place nên ctdozlite
+/// Sửa tin đã gửi: Zalo không có endpoint edit-in-place nên i-alo
 /// recall tin cũ + gửi tin mới. Hạn chế PHẢI nói rõ với user: phía bên kia
 /// thấy "tin bị thu hồi" + một tin mới, không phải edit liền mạch như Telegram.
 /// Giới hạn 15 phút kể từ `msg.ts` (ms) — giống Zalo Web thu hồi có giới hạn thời gian.
@@ -639,7 +639,7 @@ pub fn can_edit_message(msg: &ChatMessage, now_ms: i64) -> bool {
 // - Durations theo config server `chat_privacy_ttl_durations` của Zalo PC:
 //   `[36e5, 864e5, 7*864e5, 14*864e5]` = 1 giờ / 1 ngày / 7 ngày / 14 ngày.
 // - Zalo thật: server giữ `ttl`/`expireOn` nên phía bên kia vẫn thấy tin hết hạn
-//   (khi server xoá). ctdozlite KHÔNG tìm thấy endpoint/cmd nào để gửi TTL lên
+//   (khi server xoá). i-alo KHÔNG tìm thấy endpoint/cmd nào để gửi TTL lên
 //   server trong bundle PC nên chỉ tự ẩn phía mình, phía bên kia vẫn thấy tin.
 // Thời điểm bắt đầu (`started_at_sec`, epoch giây) là lúc bật chế độ; mọi tin có
 // `ts` (ms, chuẩn hoá về ms) >= `started_at_sec * 1000` đều chịu chế độ tự xoá và
@@ -3128,7 +3128,7 @@ pub async fn send_attachment_in_layout(
         };
         let clean_title = if file_name.starts_with("clipboard_")
             || file_name.starts_with("msedge_")
-            || file_name.starts_with("ctdozlite_")
+            || file_name.starts_with("i-alo_")
         {
             format!(
                 "Hình ảnh ({width}×{height} · {})",
@@ -10371,9 +10371,9 @@ pub fn parse_board_topics(resp: &Value) -> Vec<BoardTopic> {
 }
 
 fn board_trace(label: &str, detail: &str) {
-    // Opt-in diagnostics: `CTDOZLITE_BOARD_TRACE=1` appends the board calls to `board_trace.log`
+    // Opt-in diagnostics: `I_ALO_BOARD_TRACE=1` appends the board calls to `board_trace.log`
     // (gitignored). Off by default: payloads carry conversation content.
-    if std::env::var("CTDOZLITE_BOARD_TRACE").ok().as_deref() != Some("1") {
+    if std::env::var("I_ALO_BOARD_TRACE").ok().as_deref() != Some("1") {
         return;
     }
     use std::io::Write;

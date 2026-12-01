@@ -1,4 +1,4 @@
-//! Comprehensive QA & Cross-Platform Integration/Regression Test Suite (`ctdozlite`)
+//! Comprehensive QA & Cross-Platform Integration/Regression Test Suite (`i-alo`)
 //! -------------------------------------------------------------------------------
 //! Kiểm thử toàn diện các tính năng trọng tâm, xử lý sự cố đa nền tảng và tính ổn định:
 //! 1. Giao thức Nhật ký (Social Feed) thời gian thực (`src/feed.rs`):
@@ -37,7 +37,7 @@ static CWD_LOCK: Mutex<()> = Mutex::new(());
 
 fn create_isolated_temp_dir(prefix: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "ctdozlite-qa-{prefix}-{}-{}",
+        "i-alo-qa-{prefix}-{}-{}",
         std::process::id(),
         TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
     ));
@@ -558,9 +558,9 @@ fn qa_multi_account_snapshot_list_switch_and_delete_lifecycle() {
 
 #[test]
 fn qa_cross_platform_data_dir_and_profile_isolation() {
-    let cwd = PathBuf::from("/workspace/ctdozlite");
-    let mac_bundle_exe = PathBuf::from("/Applications/ctdozlite.app/Contents/MacOS/ctdozlite");
-    let linux_bin_exe = PathBuf::from("/usr/bin/ctdozlite");
+    let cwd = PathBuf::from("/workspace/i-alo");
+    let mac_bundle_exe = PathBuf::from("/Applications/i-alo.app/Contents/MacOS/i-alo");
+    let linux_bin_exe = PathBuf::from("/usr/bin/i-alo");
     let home = PathBuf::from("/Users/tester");
     let linux_home = PathBuf::from("/home/tester");
 
@@ -570,7 +570,7 @@ fn qa_cross_platform_data_dir_and_profile_isolation() {
             .unwrap();
     assert_eq!(
         mac_path,
-        PathBuf::from("/Users/tester/Library/Application Support/ctdozlite")
+        PathBuf::from("/Users/tester/Library/Application Support/i-alo")
     );
     assert!(mac_priv);
 
@@ -585,7 +585,7 @@ fn qa_cross_platform_data_dir_and_profile_isolation() {
     .unwrap();
     assert_eq!(
         prof_mac,
-        PathBuf::from("/Users/tester/Library/Application Support/ctdozlite/profiles/work_account_01")
+        PathBuf::from("/Users/tester/Library/Application Support/i-alo/profiles/work_account_01")
     );
     assert!(prof_priv);
 
@@ -599,7 +599,7 @@ fn qa_cross_platform_data_dir_and_profile_isolation() {
     .unwrap();
     assert_eq!(
         prof_linux,
-        linux_home.join(".local/share/ctdozlite/profiles/acc_2")
+        linux_home.join(".local/share/i-alo/profiles/acc_2")
     );
     assert!(prof_linux_priv);
 
@@ -733,29 +733,29 @@ fn qa_updater_asset_selection_and_transactional_rollback() {
     // Kiểm tra chấm điểm gói cài đặt theo từng hệ điều hành / kiến trúc
     assert!(
         updater::select_platform_asset_score(
-            "ctdozlite-0.1.0-portable-windows-x86_64.exe",
+            "i-alo-0.1.0-portable-windows-x86_64.exe",
             "windows",
             "x86_64"
         ) > updater::select_platform_asset_score(
-            "ctdozlite-0.1.0-setup-windows-x86_64.exe",
+            "i-alo-0.1.0-setup-windows-x86_64.exe",
             "windows",
             "x86_64"
         )
     );
     assert_eq!(
-        updater::select_platform_asset_score("ctdozlite-0.1.0-macos-arm64.dmg", "macos", "aarch64"),
+        updater::select_platform_asset_score("i-alo-0.1.0-macos-arm64.dmg", "macos", "aarch64"),
         110
     );
     assert_eq!(
-        updater::select_platform_asset_score("ctdozlite-0.1.0-x86_64.AppImage", "linux", "x86_64"),
+        updater::select_platform_asset_score("i-alo-0.1.0-x86_64.AppImage", "linux", "x86_64"),
         100
     );
     assert!(updater::validate_asset_name("../evil.exe").is_err());
-    assert!(updater::validate_asset_name("ctdozlite-0.1.0-portable.exe").is_ok());
+    assert!(updater::validate_asset_name("i-alo-0.1.0-portable.exe").is_ok());
 
     // Kiểm tra cài đặt nguyên tử và tự động rollback khi khởi chạy thất bại
     let dir = create_isolated_temp_dir("updater-rollback");
-    let bin_path = dir.join("ctdozlite.exe");
+    let bin_path = dir.join("i-alo.exe");
     std::fs::write(&bin_path, b"MZ-original-binary").unwrap();
 
     let staged = updater::stage_portable_release(b"MZ-updated-binary", &bin_path).unwrap();

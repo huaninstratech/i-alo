@@ -13,7 +13,7 @@ impl Fixture {
             .as_nanos();
         let sequence = FIXTURE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "ctdozlite-cli-test-{}-{nonce}-{sequence}",
+            "i-alo-cli-test-{}-{nonce}-{sequence}",
             std::process::id()
         ));
         std::fs::create_dir(&path).unwrap();
@@ -104,7 +104,7 @@ fn finder_bundle_with_root_cwd_selects_private_application_support() {
     std::fs::copy(env!("CARGO_BIN_EXE_i-alo"), &executable).unwrap();
     let home = fixture.0.join("home");
     std::fs::create_dir(&home).unwrap();
-    let expected = home.join("Library/Application Support/ctdozlite");
+    let expected = home.join("Library/Application Support/i-alo");
     for _ in 0..2 {
         let result = Command::new(&executable)
             .args(["--print-data-dir", "--logout"])
@@ -140,10 +140,7 @@ fn finder_bundle_with_root_cwd_selects_private_application_support() {
 
 #[test]
 fn default_cli_storage_and_version_does_not_prepare_storage() {
-    eprintln!(
-        "CARGO_BIN_EXE_i-alo={}",
-        env!("CARGO_BIN_EXE_i-alo")
-    );
+    eprintln!("CARGO_BIN_EXE_i-alo={}", env!("CARGO_BIN_EXE_i-alo"));
     let fixture = Fixture::new();
     // Never let a test resolve (or migrate into) the developer's real HOME.
     let fake_home = Fixture::new();
@@ -167,10 +164,10 @@ fn default_cli_storage_and_version_does_not_prepare_storage() {
         let home = std::env::var_os("HOME")
             .map(std::path::PathBuf::from)
             .expect("HOME environment variable required on macOS");
-        home.join("Library/Application Support/ctdozlite")
+        home.join("Library/Application Support/i-alo")
     };
     #[cfg(target_os = "linux")]
-    let expected = fake_home.0.join("xdg/ctdozlite");
+    let expected = fake_home.0.join("xdg/i-alo");
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let expected = fixture.0.clone();
 

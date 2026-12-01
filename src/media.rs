@@ -259,7 +259,7 @@ fn resolve_ffmpeg_exe_with(
 pub fn resolve_ffmpeg_exe() -> Option<std::path::PathBuf> {
     let env_overrides = [
         std::env::var_os("FFMPEG_PATH"),
-        std::env::var_os("CTDOZLITE_FFMPEG"),
+        std::env::var_os("I_ALO_FFMPEG"),
     ];
     let current_exe = std::env::current_exe().ok();
     let exe_dir = current_exe.as_deref().and_then(|p| p.parent());

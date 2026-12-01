@@ -233,10 +233,8 @@ fn pr213_tray_masking_and_windows_close_action() {
 fn pr213_settings_flush_persists_latest_snapshot_without_session_runtime() {
     use zalo_rust::gui::{write_app_settings, GuiEvent, GuiTx, SettingsRequest};
 
-    let path = std::env::temp_dir().join(format!(
-        "ctdozlite-settings-writer-{}.json",
-        std::process::id(),
-    ));
+    let path =
+        std::env::temp_dir().join(format!("i-alo-settings-writer-{}.json", std::process::id(),));
     let (requests_tx, requests_rx) = std::sync::mpsc::channel();
     let (events_tx, events_rx) = std::sync::mpsc::channel();
     assert!(requests_tx.send(SettingsRequest::Save("{}".into())).is_ok());
@@ -269,7 +267,7 @@ fn pr213_save_app_settings_persists_before_writer_start_and_is_idempotent_across
     };
 
     let path = std::env::temp_dir().join(format!(
-        "ctdozlite-settings-prelogin-{}.json",
+        "i-alo-settings-prelogin-{}.json",
         std::process::id(),
     ));
     let _ = std::fs::remove_file(&path);

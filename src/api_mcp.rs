@@ -839,7 +839,7 @@ pub async fn run_local_http_server(
 ) -> Result<()> {
     let bind_addr = format!("127.0.0.1:{port}");
     let listener = TcpListener::bind(&bind_addr).await?;
-    let expected_token = std::env::var("CTDOZLITE_API_TOKEN")
+    let expected_token = std::env::var("I_ALO_API_TOKEN")
         .ok()
         .filter(|s| !s.trim().is_empty());
 

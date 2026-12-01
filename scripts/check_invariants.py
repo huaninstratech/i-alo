@@ -419,7 +419,7 @@ def check_r8_no_windows_powershell_gui_notify() -> list[Violation]:
     violations: list[Violation] = []
     fix = (
         "FIX ROOT CAUSE: On Windows, chat/reaction/background alerts must use the custom "
-        "ctdozlite corner popup (`IncomingPopupState`) and `crate::media::play_notification_chime()`, "
+        "i-alo corner popup (`IncomingPopupState`) and `crate::media::play_notification_chime()`, "
         "never PowerShell `os_notify`. Gate any `os_notify::notify*`/`play_notification_sound` in "
         "GUI files behind `#[cfg(not(target_os = \"windows\"))]`."
     )

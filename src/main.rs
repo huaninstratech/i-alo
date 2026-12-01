@@ -132,7 +132,7 @@ fn main() -> Result<()> {
                     anyhow::bail!("--auth set <key>: thiếu key");
                 }
                 auth::keychain_set(key.trim())?;
-                println!("Đã lưu key vào OS keychain (ctdozlite/llm-api-key).");
+                println!("Đã lưu key vào OS keychain (i-alo/llm-api-key).");
                 return Ok(());
             }
             "clear" => {
@@ -185,7 +185,7 @@ fn main() -> Result<()> {
         .and_then(|i| args.get(i + 1))
         .and_then(|v| v.parse::<u16>().ok())
         .or_else(|| {
-            std::env::var("CTDOZLITE_API_PORT")
+            std::env::var("I_ALO_API_PORT")
                 .ok()
                 .and_then(|v| v.parse::<u16>().ok())
         });
@@ -376,8 +376,10 @@ fn main() -> Result<()> {
             return run_headless_gateway(s, addr);
         }
         if launch_gui {
-            std::env::set_var("CTDOZLITE_GATEWAY_LISTEN", addr.to_string());
-            println!("🛰️ Máy đại diện sẽ lắng nghe tại http://{addr} (ghép đôi: i-alo --gateway-pair)");
+            std::env::set_var("I_ALO_GATEWAY_LISTEN", addr.to_string());
+            println!(
+                "🛰️ Máy đại diện sẽ lắng nghe tại http://{addr} (ghép đôi: i-alo --gateway-pair)"
+            );
         }
     }
 
@@ -391,7 +393,7 @@ fn main() -> Result<()> {
             return run_async(api_mcp::run_local_http_server(shared, port, cli_db));
         }
         if launch_gui {
-            std::env::set_var("CTDOZLITE_API_PORT", port.to_string());
+            std::env::set_var("I_ALO_API_PORT", port.to_string());
         }
     }
 
@@ -806,9 +808,7 @@ fn run_headless_gateway(s: Session, addr: std::net::SocketAddr) -> Result<()> {
         );
     }
     let data_dir = std::env::current_dir()?;
-    println!(
-        "🛰️ Máy đại diện đang lắng nghe tại http://{addr} (ghép đôi: i-alo --gateway-pair)"
-    );
+    println!("🛰️ Máy đại diện đang lắng nghe tại http://{addr} (ghép đôi: i-alo --gateway-pair)");
     run_async(async move {
         let shared = std::sync::Arc::new(tokio::sync::Mutex::new(s));
         let mut events = socket::spawn(shared.lock().await.clone());
