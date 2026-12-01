@@ -8,6 +8,31 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::{ChatMessage, Thread};
 
+/// Schema version this build writes (`PRAGMA user_version`); newer databases are refused.
+pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+
+/// Read `PRAGMA user_version`.
+///
+/// # Errors
+/// Returns an error when the pragma cannot be read.
+pub fn schema_version(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?)
+}
+
+/// Refuse a database written by a newer i-alo, so this build never writes into a schema it
+/// does not know (database standard §6, unsupported-version guard).
+///
+/// # Errors
+/// Returns a Vietnamese error asking the user to update when `version` is too new.
+pub fn ensure_supported_schema(version: i64) -> Result<()> {
+    if version > CURRENT_SCHEMA_VERSION {
+        anyhow::bail!(
+            "Dữ liệu tin nhắn được tạo bởi bản i-alo mới hơn (schema {version} > {CURRENT_SCHEMA_VERSION}); hãy cập nhật ứng dụng"
+        );
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StoredMessage {
     pub msg_id: String,
@@ -224,14 +249,19 @@ impl MessageStore {
         let _ = conn.busy_timeout(std::time::Duration::from_millis(5000));
     }
 
-     /// Open SQLite database at `path` and initialize table schemas and indices if absent.
-     pub fn open(path: &str) -> Result<Self> {
+    /// Open SQLite database at `path`, create missing tables and run pending migrations.
+    ///
+    /// # Errors
+    /// Returns an error when the file cannot be opened, was written by a newer schema
+    /// ([`CURRENT_SCHEMA_VERSION`]), or a migration step fails (that step is rolled back).
+    pub fn open(path: &str) -> Result<Self> {
         let conn = if path == ":memory:" {
             Connection::open_in_memory()?
         } else {
             Connection::open(path)?
         };
         Self::configure_connection(&conn);
+        ensure_supported_schema(schema_version(&conn)?)?;
 
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS messages (
@@ -274,21 +304,33 @@ impl MessageStore {
         Self::ensure_edit_history_schema(&conn)?;
         // Per-thread mini script workspace: bảng thread_scripts + thread_data + logs.
         Self::ensure_script_schema(&conn)?;
-        let user_ver = conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
-        if user_ver < 1 {
-            conn.execute_batch(
-                "BEGIN;
-                 DELETE FROM messages WHERE text = 'sendBubbleMessage';
-                 PRAGMA user_version = 1;
-                 COMMIT;",
-            )?;
-        }
-        if user_ver < 2 {
-            Self::heal_sync_v2_misdecoded_rows(&conn)?;
-            conn.execute_batch("PRAGMA user_version = 2;")?;
-        }
+        Self::run_migrations(&conn)?;
 
         Ok(Self { conn })
+    }
+
+    /// Apply every versioned step above the stored `user_version`, one transaction per step
+    /// that also bumps the version (database standard §6).
+    fn run_migrations(conn: &Connection) -> Result<()> {
+        let mut version = schema_version(conn)?;
+        while version < CURRENT_SCHEMA_VERSION {
+            let next = version + 1;
+            let tx = rusqlite::Transaction::new_unchecked(
+                conn,
+                rusqlite::TransactionBehavior::Immediate,
+            )?;
+            match next {
+                1 => {
+                    tx.execute("DELETE FROM messages WHERE text = 'sendBubbleMessage'", [])?;
+                }
+                2 => Self::heal_sync_v2_misdecoded_rows(&tx)?,
+                _ => anyhow::bail!("Thiếu bước nâng cấp cơ sở dữ liệu lên phiên bản {next}"),
+            }
+            tx.pragma_update(None, "user_version", next)?;
+            tx.commit()?;
+            version = next;
+        }
+        Ok(())
     }
 
     /// One-time migration (`user_version = 2`): repairs Sync V2 messages that were previously
@@ -431,16 +473,12 @@ impl MessageStore {
         }
 
         if !updates.is_empty() {
-            let tx = conn.unchecked_transaction()?;
-            {
-                let mut upd_stmt = tx.prepare(
-                    "UPDATE messages SET text = ?2, msg_type = ?3, raw_json = ?4 WHERE msg_id = ?1",
-                )?;
-                for (mid, new_text, new_type, new_raw) in updates {
-                    let _ = upd_stmt.execute(params![mid, new_text, new_type, new_raw]);
-                }
+            let mut upd_stmt = conn.prepare(
+                "UPDATE messages SET text = ?2, msg_type = ?3, raw_json = ?4 WHERE msg_id = ?1",
+            )?;
+            for (mid, new_text, new_type, new_raw) in updates {
+                upd_stmt.execute(params![mid, new_text, new_type, new_raw])?;
             }
-            tx.commit()?;
         }
         Ok(())
     }
