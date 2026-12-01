@@ -12,6 +12,11 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
   - Cửa sổ kết quả có Sao chép, Tóm tắt lại, và Lưu vào ghi chú nhóm.
   - Chỉ chạy với hội thoại đã bật AI; chưa bật thì app hỏi đồng ý trước. Xem [ADR 0007](docs/adr/0007-ai-tasks-from-conversations.md).
 
+### Fixed (Sửa lỗi)
+- **Mở lại app phải đăng nhập lại** khi một bản i-alo đang chạy ẩn dưới khay:
+  - Nếu tệp khoá `i-alo.lock` đang bị chương trình khác giữ (trình cài đặt, phần mềm diệt virus), app chờ tối đa 3 giây thay vì chạy luôn mà không có khoá.
+  - Bản phải chạy không khoá vẫn được lần mở sau nhận ra. Bấm biểu tượng sẽ gọi cửa sổ đang chạy lên, không mở thêm bản thứ hai dùng chung phiên Zalo.
+
 ## [0.1.6] - 2026-12-01
 
 ### Added (Tính năng mới)
