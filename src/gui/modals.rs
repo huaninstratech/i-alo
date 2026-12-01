@@ -4406,6 +4406,7 @@ impl ZaloGuiApp {
                                                         self.settings.llm_base_url = crate::llm::OPENCODE_GO_BASE_URL.to_string();
                                                         self.settings.llm_model = crate::llm::OPENCODE_GO_DEFAULT_MODEL.to_string();
                                                         self.settings.save();
+                                                        self.send_ai_config();
                                                         self.llm_test_result = None;
                                                         self.show_toast("Đã chọn DeepSeek V4.1 Flash qua OpenCode Go");
                                                     }
@@ -4443,6 +4444,7 @@ impl ZaloGuiApp {
                                                     ui.horizontal(|ui| {
                                                         if ui.button("Lưu").clicked() {
                                                             self.settings.save();
+                                                            self.send_ai_config();
                                                             self.show_toast("Đã lưu cấu hình LLM");
                                                         }
                                                         if ui.add_enabled(!self.llm_test_pending, egui::Button::new("Kiểm tra kết nối")).clicked() {
@@ -4462,6 +4464,21 @@ impl ZaloGuiApp {
                                                     });
                                                     ui.add_space(4.0);
                                                     ui.label(RichText::new("Env CTDOZ_BASE_URL / CTDOZ_API_KEY / CTDOZ_MODEL luôn thắng settings.").color(pal.text_muted).size(11.0));
+                                                    ui.add_space(12.0);
+                                                    ui.label(RichText::new("AI tách công việc").color(pal.text_primary).size(12.6).strong());
+                                                    ui.add_space(4.0);
+                                                    let mut ai_changed = false;
+                                                    ai_changed |= ui.checkbox(&mut self.settings.ai_tasks_enabled, "Bật (chỉ đọc những hội thoại bạn đã bật AI)").changed();
+                                                    ai_changed |= ui.checkbox(&mut self.settings.ai_auto_label, "Tự gắn nhãn phân loại cho hội thoại chưa có nhãn").changed();
+                                                    ui.horizontal(|ui| {
+                                                        ui.label(RichText::new("Tối đa lượt gọi AI mỗi giờ").color(pal.text_secondary).size(12.0));
+                                                        ai_changed |= ui.add(egui::DragValue::new(&mut self.settings.ai_max_calls_per_hour).range(1..=300)).changed();
+                                                    });
+                                                    if ai_changed {
+                                                        self.settings.save();
+                                                        self.send_ai_config();
+                                                    }
+                                                    ui.label(RichText::new("Bật cho từng hội thoại: chuột phải hội thoại → «Bật AI tách công việc». Kết quả nằm ở mục Công việc trên thanh bên trái. Ứng dụng không bao giờ tự gửi tin nhắn.").color(pal.text_muted).size(11.0));
                                                 });
                                         }
                                         SettingsTab::Update => {

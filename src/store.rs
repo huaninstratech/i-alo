@@ -9,7 +9,65 @@ use serde::{Deserialize, Serialize};
 use crate::chat::{ChatMessage, Thread};
 
 /// Schema version this build writes (`PRAGMA user_version`); newer databases are refused.
-pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+pub const CURRENT_SCHEMA_VERSION: i64 = 3;
+
+/// Schema step 3: AI task extraction (ADR 0007).
+///
+/// `ai_tasks` holds tasks found in conversations; `ai_thread_state` holds per-thread consent,
+/// the processing cursor and backoff; `ai_runs` is the audit trail and the hourly rate limit.
+const AI_TASKS_SCHEMA_V3: &str = "
+    CREATE TABLE IF NOT EXISTS ai_tasks (
+        task_id TEXT PRIMARY KEY,
+        thread_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'other',
+        priority INTEGER NOT NULL DEFAULT 2,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'dismissed')),
+        due_at_ms INTEGER,
+        remind_fired_at_ms INTEGER,
+        confidence REAL NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL CHECK (created_by IN ('ai', 'user')),
+        model TEXT NOT NULL DEFAULT '',
+        source_msg_ids TEXT NOT NULL DEFAULT '[]',
+        requested_by TEXT NOT NULL DEFAULT '',
+        dedupe_key TEXT NOT NULL,
+        is_reviewed INTEGER NOT NULL DEFAULT 0,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL,
+        closed_at_ms INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_tasks_thread_status ON ai_tasks (thread_id, status);
+    CREATE INDEX IF NOT EXISTS idx_ai_tasks_status_due ON ai_tasks (status, due_at_ms);
+    CREATE TABLE IF NOT EXISTS ai_thread_state (
+        thread_id TEXT PRIMARY KEY,
+        is_enabled INTEGER NOT NULL DEFAULT 0,
+        consent_host TEXT NOT NULL DEFAULT '',
+        consent_at_ms INTEGER NOT NULL DEFAULT 0,
+        cursor_ts_ms INTEGER NOT NULL DEFAULT 0,
+        cursor_msg_id TEXT NOT NULL DEFAULT '',
+        last_run_at_ms INTEGER NOT NULL DEFAULT 0,
+        fail_count INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at_ms INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        suggested_label TEXT NOT NULL DEFAULT '',
+        label_confidence REAL NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS ai_runs (
+        run_id TEXT PRIMARY KEY,
+        thread_id TEXT NOT NULL,
+        started_at_ms INTEGER NOT NULL,
+        host TEXT NOT NULL,
+        model TEXT NOT NULL,
+        msg_count INTEGER NOT NULL,
+        prompt_chars INTEGER NOT NULL,
+        prompt_tokens INTEGER,
+        completion_tokens INTEGER,
+        outcome TEXT NOT NULL,
+        new_tasks INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_runs_started ON ai_runs (started_at_ms);
+";
 
 /// Read `PRAGMA user_version`.
 ///
@@ -309,6 +367,11 @@ impl MessageStore {
         Ok(Self { conn })
     }
 
+    /// Borrow the connection for modules that own their own tables (`ai_tasks`).
+    pub fn connection(&self) -> &Connection {
+        &self.conn
+    }
+
     /// Apply every versioned step above the stored `user_version`, one transaction per step
     /// that also bumps the version (database standard §6).
     fn run_migrations(conn: &Connection) -> Result<()> {
@@ -324,6 +387,7 @@ impl MessageStore {
                     tx.execute("DELETE FROM messages WHERE text = 'sendBubbleMessage'", [])?;
                 }
                 2 => Self::heal_sync_v2_misdecoded_rows(&tx)?,
+                3 => tx.execute_batch(AI_TASKS_SCHEMA_V3)?,
                 _ => anyhow::bail!("Thiếu bước nâng cấp cơ sở dữ liệu lên phiên bản {next}"),
             }
             tx.pragma_update(None, "user_version", next)?;

@@ -55,6 +55,8 @@ pub mod auth;
 pub mod llm;
 /// OS credential storage (Windows Credential Manager, macOS Keychain, Secret Service).
 pub mod secrets;
+/// AI task extraction from conversations the user enabled (ADR 0007).
+pub mod ai_tasks;
 /// Fire-and-forget OS desktop banners + notification sound for chat events.
 /// Shared backend for chat/message/reaction banners
 /// (DailyNotifier is intentionally NOT used: its payload is hardcoded generic).

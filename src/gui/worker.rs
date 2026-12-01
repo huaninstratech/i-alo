@@ -562,6 +562,29 @@ pub enum WorkerCmd {
     QueryLlmKeyStatus {
         settings_key: zeroize::Zeroizing<String>,
     },
+    /// Latest AI-task settings; the scheduler reads them on every tick.
+    SetAiConfig(crate::ai_tasks::AiRuntimeConfig),
+    /// Load AI thread states and tasks of the active account; answers
+    /// [`GuiEvent::AiThreadStates`] and [`GuiEvent::AiTasksLoaded`].
+    AiLoadState,
+    /// Turn AI reading on or off for one thread after the user consented to `host`;
+    /// answers [`GuiEvent::AiThreadStates`].
+    AiSetThreadEnabled {
+        thread_id: String,
+        enabled: bool,
+        host: String,
+        analyze_recent: bool,
+    },
+    /// Analyse one consented thread now; answers [`GuiEvent::AiTasksLoaded`] or
+    /// [`GuiEvent::AiStatus`].
+    AiRunNow {
+        thread_id: String,
+    },
+    /// Apply a user change to a task; answers [`GuiEvent::AiTasksLoaded`].
+    AiUpdateTask {
+        task_id: String,
+        change: crate::ai_tasks::AiTaskChange,
+    },
     Logout,
     /// Clear active credentials, `app_lock.json`, and all multi-account session snapshots,
     /// then sign out without preserving credentials (`Forgot passcode` flow).
@@ -1459,6 +1482,30 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                             }
                             let _ = gui_tx_rem.send(GuiEvent::ReminderDue(due));
                             ctx_rem.request_repaint();
+                        }
+                    });
+                }
+                {
+                    let gui_tx_ai = gui_tx.clone();
+                    tokio::spawn(async move {
+                        let mut tick = tokio::time::interval(Duration::from_secs(30));
+                        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                        let mut last_uin = String::new();
+                        loop {
+                            tick.tick().await;
+                            let uin = crate::account_manager::active_uin();
+                            if uin.is_empty() {
+                                continue;
+                            }
+                            if uin != last_uin {
+                                last_uin = uin.clone();
+                                let tx = gui_tx_ai.clone();
+                                let _ = tokio::task::spawn_blocking(move || {
+                                    publish_ai_state(&tx, true);
+                                })
+                                .await;
+                            }
+                            run_ai_tick(&gui_tx_ai, None).await;
                         }
                     });
                 }
@@ -5088,6 +5135,69 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 ctx_clone.request_repaint();
                             });
                         }
+                        WorkerCmd::SetAiConfig(cfg) => crate::ai_tasks::set_runtime_config(cfg),
+                        WorkerCmd::AiLoadState => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                publish_ai_state(&gui_tx_clone, true);
+                            });
+                        }
+                        WorkerCmd::AiSetThreadEnabled {
+                            thread_id,
+                            enabled,
+                            host,
+                            analyze_recent,
+                        } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let recent = if analyze_recent {
+                                    crate::ai_tasks::RECENT_ON_ENABLE
+                                } else {
+                                    0
+                                };
+                                let result = with_active_ai_db(|conn| {
+                                    crate::ai_tasks::set_thread_enabled(
+                                        conn,
+                                        &thread_id,
+                                        enabled,
+                                        &host,
+                                        recent,
+                                        crate::ai_tasks::now_ms(),
+                                    )
+                                });
+                                if let Err(e) = result {
+                                    let _ = gui_tx_clone.send(GuiEvent::AiStatus(format!(
+                                        "Không lưu được cài đặt AI cho hội thoại: {e}"
+                                    )));
+                                }
+                                publish_ai_state(&gui_tx_clone, true);
+                            });
+                        }
+                        WorkerCmd::AiRunNow { thread_id } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                run_ai_tick(&gui_tx_clone, Some(thread_id)).await;
+                            });
+                        }
+                        WorkerCmd::AiUpdateTask { task_id, change } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let result = with_active_ai_db(|conn| {
+                                    crate::ai_tasks::update_task(
+                                        conn,
+                                        &task_id,
+                                        &change,
+                                        crate::ai_tasks::now_ms(),
+                                    )
+                                });
+                                if let Err(e) = result {
+                                    let _ = gui_tx_clone.send(GuiEvent::AiStatus(format!(
+                                        "Không cập nhật được công việc: {e}"
+                                    )));
+                                }
+                                publish_ai_state(&gui_tx_clone, false);
+                            });
+                        }
                         WorkerCmd::CheckForUpdates { silent } => {
                             let gui_tx_clone = gui_tx.clone();
                             let ctx_clone = egui_ctx.clone();
@@ -5546,6 +5656,87 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
         let _ = gui_tx_spawn_err.send(GuiEvent::StatusUpdate(format!(
             "Không thể khởi tạo luồng nền zalo-worker: {err}"
         )));
+    }
+}
+
+/// Run `f` against the active account's database.
+fn with_active_ai_db<T>(
+    f: impl FnOnce(&rusqlite::Connection) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
+    let uin = crate::account_manager::active_uin();
+    if uin.is_empty() {
+        anyhow::bail!("Chưa đăng nhập");
+    }
+    let store = crate::store::MessageStore::open(&crate::store::db_path_for_account(&uin))?;
+    f(store.connection())
+}
+
+/// Send the active account's AI tasks (and thread states when `with_states`) to the GUI.
+fn publish_ai_state(gui_tx: &GuiTx, with_states: bool) {
+    let loaded = with_active_ai_db(|conn| {
+        let states = if with_states {
+            Some(crate::ai_tasks::load_thread_states(conn)?)
+        } else {
+            None
+        };
+        Ok((
+            states,
+            crate::ai_tasks::list_tasks(conn, crate::ai_tasks::now_ms())?,
+        ))
+    });
+    match loaded {
+        Ok((states, tasks)) => {
+            if let Some(states) = states {
+                let _ = gui_tx.send(GuiEvent::AiThreadStates(states));
+            }
+            let _ = gui_tx.send(GuiEvent::AiTasksLoaded(tasks));
+        }
+        Err(e) => crate::logger::log_error("ai_tasks.publish", &e.to_string()),
+    }
+}
+
+/// Claim due task reminders, run the AI scheduler once, then report what changed.
+async fn run_ai_tick(gui_tx: &GuiTx, forced: Option<String>) {
+    let uin = crate::account_manager::active_uin();
+    if uin.is_empty() {
+        return;
+    }
+    let db = crate::store::db_path_for_account(&uin);
+    let now = crate::ai_tasks::now_ms();
+    let db_due = db.clone();
+    let due = tokio::task::spawn_blocking(move || {
+        crate::store::MessageStore::open(&db_due)
+            .and_then(|s| crate::ai_tasks::claim_due_tasks(s.connection(), now))
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default();
+    let mut changed = !due.is_empty();
+    if !due.is_empty() {
+        let _ = gui_tx.send(GuiEvent::AiTasksDue(due));
+    }
+    let is_forced = forced.is_some();
+    if let Some(cfg) = crate::ai_tasks::runtime_config() {
+        let outcome = crate::ai_tasks::run_tick(db, cfg, forced, now).await;
+        changed |= outcome.tasks_changed;
+        for (thread_id, label, confidence) in outcome.label_suggestions {
+            let _ = gui_tx.send(GuiEvent::AiLabelSuggested {
+                thread_id,
+                label,
+                confidence,
+            });
+        }
+        if let Some(status) = outcome.status {
+            let _ = gui_tx.send(GuiEvent::AiStatus(status));
+        } else if is_forced && !outcome.tasks_changed {
+            let _ = gui_tx.send(GuiEvent::AiStatus(
+                "AI đã đọc xong, không có việc mới".to_string(),
+            ));
+        }
+    }
+    if changed || is_forced {
+        let tx = gui_tx.clone();
+        let _ = tokio::task::spawn_blocking(move || publish_ai_state(&tx, true)).await;
     }
 }
 
