@@ -174,6 +174,8 @@ fn sync_v2_transfer_error_is_unchanged() {
     );
 }
 
+/// The only test that touches the process-wide V1 request: tests run in parallel threads, so
+/// a second test changing it raced this one on the Windows release runner.
 #[test]
 fn process_wide_identity_gates_v1_events() {
     let frame = v1(
@@ -189,12 +191,7 @@ fn process_wide_identity_gates_v1_events() {
         extract_mobile_sync_controls(&frame),
         vec![MobileSyncControlEvent::UserConfirmed]
     );
-    set_v1_sync_identity(None);
-    assert!(extract_mobile_sync_controls(&frame).is_empty());
-}
 
-#[test]
-fn a_leftover_request_is_cleared_before_the_next_sync_replays_arrive() {
     // Zalo replays the previous session's events (same key, same pc_name) when a new sync
     // starts. The run clears the request first, so they are ignored until pull_mobile_msg
     // is sent again (re-notes/45, real log 2026-12-01 16:55).
@@ -202,7 +199,7 @@ fn a_leftover_request_is_cleared_before_the_next_sync_replays_arrive() {
         "transfer_error",
         json!({"pc_name": PC, "public_key": OUR_KEY, "error_code": -1}),
     );
-    set_v1_sync_identity(Some((PC.to_string(), OUR_KEY.to_string())));
     set_v1_sync_identity(None);
+    assert!(extract_mobile_sync_controls(&frame).is_empty());
     assert!(extract_mobile_sync_controls(&replayed_failure).is_empty());
 }
