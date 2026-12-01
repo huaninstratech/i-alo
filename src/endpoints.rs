@@ -105,3 +105,21 @@ pub fn validate_e2_endpoint(endpoint: &str) -> Result<String, String> {
     }
     Ok(format!("https://{host}"))
 }
+
+/// Host suffixes of Zalo's media CDNs; only files from these hosts are mirrored to e2.
+pub const ZALO_MEDIA_CDN_SUFFIXES: &[&str] = &["zdn.vn", "zadn.vn", "dlfl.vn", "dlmd.me"];
+
+/// Whether `url` is an http(s) link on a Zalo media CDN host (sticker hosts excluded).
+pub fn is_zalo_media_url(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url.trim()) else {
+        return false;
+    };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
+    let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+    !host.starts_with("stc-")
+        && ZALO_MEDIA_CDN_SUFFIXES
+            .iter()
+            .any(|s| host == *s || host.ends_with(&format!(".{s}")))
+}

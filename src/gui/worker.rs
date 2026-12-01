@@ -595,6 +595,10 @@ pub enum WorkerCmd {
     },
     /// Probe the e2 bucket end to end; answers [`GuiEvent::CloudTestResult`].
     CloudTestConnection,
+    /// Report media-mirror counters; answers [`GuiEvent::CloudMirrorStatus`].
+    CloudMirrorStatus,
+    /// Queue `failed` mirror files again; answers [`GuiEvent::CloudMirrorStatus`].
+    CloudMirrorRetryFailed,
     Logout,
     /// Clear active credentials, `app_lock.json`, and all multi-account session snapshots,
     /// then sign out without preserving credentials (`Forgot passcode` flow).
@@ -1492,6 +1496,29 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                             }
                             let _ = gui_tx_rem.send(GuiEvent::ReminderDue(due));
                             ctx_rem.request_repaint();
+                        }
+                    });
+                }
+                {
+                    let s_mirror = session.clone();
+                    let gui_tx_mirror = gui_tx.clone();
+                    tokio::spawn(async move {
+                        let mut tick = tokio::time::interval(Duration::from_secs(45));
+                        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                        let mut last_message: Option<String> = None;
+                        loop {
+                            tick.tick().await;
+                            let uin = crate::account_manager::active_uin();
+                            if uin.is_empty() {
+                                continue;
+                            }
+                            let (http, is_remote) = {
+                                let s = s_mirror.lock().await;
+                                (s.http.clone(), s.remote.is_some())
+                            };
+                            if !is_remote {
+                                run_mirror_once(&gui_tx_mirror, uin, http, &mut last_message).await;
+                            }
                         }
                     });
                 }
@@ -4246,14 +4273,21 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                         {
                                             Ok(resp) => {
                                                 if resp.status().is_success() {
-                                                    resp.bytes().await.ok()
+                                                    resp.bytes().await.ok().map(|b| b.to_vec())
                                                 } else {
                                                     None
                                                 }
                                             }
                                             Err(_) => None,
                                         };
-                                        (body.map(|b| b.to_vec()), true)
+                                        let body = match body {
+                                            Some(b) if !crate::cloud::mirror::is_expired_placeholder(&b) => Some(b),
+                                            other => crate::cloud::mirror::fetch_from_mirror(url.clone())
+                                                .await
+                                                .map(|(b, _)| b)
+                                                .or(other),
+                                        };
+                                        (body, true)
                                     };
                                 let Some(bytes) = bytes_opt else {
                                     let _ = gui_tx_clone.send(GuiEvent::StickerImageFailed { key });
@@ -4283,7 +4317,8 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                         ctx_clone.request_repaint();
                                         return;
                                     };
-                                    if from_network {
+                                    let expired = dyn_img.width() <= 2 && dyn_img.height() <= 2;
+                                    if from_network && !expired {
                                         let to_cache = transcoded_png.as_deref().unwrap_or(&bytes);
                                         let _ = std::fs::write(&cache_path, to_cache);
                                     }
@@ -5159,6 +5194,18 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 let _ = gui_tx_clone.send(cloud_config_event(Some(outcome)));
                             });
                         }
+                        WorkerCmd::CloudMirrorStatus => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let _ = gui_tx_clone.send(mirror_status_event(false));
+                            });
+                        }
+                        WorkerCmd::CloudMirrorRetryFailed => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let _ = gui_tx_clone.send(mirror_status_event(true));
+                            });
+                        }
                         WorkerCmd::CloudTestConnection => {
                             let gui_tx_clone = gui_tx.clone();
                             tokio::spawn(async move {
@@ -5626,6 +5673,12 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                         _ => None,
                                     }
                                 };
+                                let bytes = match bytes {
+                                    Some(b) => Some(b),
+                                    None => crate::cloud::mirror::fetch_from_mirror(url.clone())
+                                        .await
+                                        .map(|(b, _)| b),
+                                };
                                 let Some(bytes) = bytes else {
                                     let _ = gui_tx_clone
                                         .send(GuiEvent::StickerImageFailed { key });
@@ -5687,6 +5740,89 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
             "Không thể khởi tạo luồng nền zalo-worker: {err}"
         )));
     }
+}
+
+/// Media-mirror counters of the active account, optionally re-queueing failed files first.
+fn mirror_status_event(retry_failed: bool) -> GuiEvent {
+    let result = with_active_ai_db(|conn| {
+        if retry_failed {
+            crate::cloud::mirror::retry_failed(conn)?;
+        }
+        crate::cloud::mirror::stats(conn)
+    });
+    match result {
+        Ok(stats) => GuiEvent::CloudMirrorStatus {
+            stats,
+            message: None,
+        },
+        Err(e) => GuiEvent::CloudMirrorStatus {
+            stats: crate::cloud::mirror::MirrorStats::default(),
+            message: Some(e.to_string()),
+        },
+    }
+}
+
+/// One mirror pass when settings enable it; reports counters when something changed.
+async fn run_mirror_once(
+    gui_tx: &GuiTx,
+    uin: String,
+    http: reqwest::Client,
+    last_message: &mut Option<String>,
+) {
+    use crate::cloud::config::{CloudConfig, CONFIG_FILE};
+    let db = crate::store::db_path_for_account(&uin);
+    let loaded = tokio::task::spawn_blocking(|| {
+        let cfg = CloudConfig::load_from(std::path::Path::new(CONFIG_FILE));
+        let client = (cfg.is_configured() && cfg.mirror.enabled)
+            .then(|| cfg.client(crate::secrets::default_store()));
+        (cfg, client)
+    })
+    .await;
+    let Ok((cfg, client)) = loaded else {
+        return;
+    };
+    let message = match client {
+        None => {
+            if cfg.is_configured() {
+                let db_c = db.clone();
+                let stopped = tokio::task::spawn_blocking(move || {
+                    crate::store::MessageStore::open(&db_c).and_then(|s| {
+                        crate::cloud::mirror::set_enqueue(s.connection(), false, false)
+                    })
+                })
+                .await;
+                if let Ok(Err(e)) = stopped {
+                    crate::logger::log_error("cloud.mirror.disable", &e.to_string());
+                }
+            }
+            return;
+        }
+        Some(Err(e)) => Some(format!("Chưa chép được lên e2: {e}")),
+        Some(Ok(s3)) => {
+            let outcome = crate::cloud::mirror::run_mirror_tick(
+                db,
+                uin,
+                cfg,
+                std::sync::Arc::new(s3),
+                http,
+                crate::ai_tasks::now_ms(),
+            )
+            .await;
+            if outcome.uploaded > 0 || outcome.paused != *last_message {
+                let _ = gui_tx.send(GuiEvent::CloudMirrorStatus {
+                    stats: outcome.stats,
+                    message: outcome.paused.clone(),
+                });
+            }
+            outcome.paused
+        }
+    };
+    if message != *last_message {
+        if let Some(text) = &message {
+            let _ = gui_tx.send(GuiEvent::AiStatus(text.clone()));
+        }
+    }
+    *last_message = message;
 }
 
 /// Current cloud settings plus whether an e2 secret is stored.
@@ -6137,18 +6273,7 @@ async fn download_attachment_with_original_name(
     account_uin: &str,
 ) -> Result<(String, String), String> {
     let clean_name = crate::chat::resolve_attachment_file_name(Some(file_name), file_name, url);
-    let resp = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("Không thể tải tập tin: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("Máy chủ trả về mã HTTP {}", resp.status()));
-    }
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Lỗi đọc dữ liệu tập tin: {e}"))?;
+    let (bytes, _) = crate::cloud::mirror::fetch_or_mirror(client, url).await?;
 
     let _ = download_dir;
     let category = crate::storage_manager::MediaCategory::from_filename(&clean_name);
@@ -6199,24 +6324,7 @@ async fn save_media_to_downloads(
     url: &str,
     hint: &str,
 ) -> Result<(String, String), String> {
-    let resp = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("Không thể tải tập tin: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("Máy chủ trả về mã HTTP {}", resp.status()));
-    }
-    let content_type = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Lỗi đọc dữ liệu tập tin: {e}"))?;
+    let (bytes, content_type) = crate::cloud::mirror::fetch_or_mirror(client, url).await?;
     let name = media_file_name(hint, url, &content_type, crate::login::unix_now());
     let uin = crate::account_manager::active_uin();
     let category = crate::storage_manager::MediaCategory::from_filename(&name);
@@ -6292,28 +6400,11 @@ async fn download_preview_bytes(
     client: &reqwest::Client,
     url: &str,
 ) -> Result<Vec<u8>, String> {
-    let resp = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("Không thể tải tập tin: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("Máy chủ trả về mã HTTP {}", resp.status()));
-    }
-    if resp
-        .content_length()
-        .is_some_and(|len| len > crate::doc_preview::MAX_PREVIEW_BYTES as u64)
-    {
-        return Err("File quá lớn để xem trước (>10MB), hãy tải về.".to_string());
-    }
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Lỗi đọc dữ liệu tập tin: {e}"))?;
+    let (bytes, _) = crate::cloud::mirror::fetch_or_mirror(client, url).await?;
     if bytes.len() > crate::doc_preview::MAX_PREVIEW_BYTES {
         return Err("File quá lớn để xem trước (>10MB), hãy tải về.".to_string());
     }
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 /// Maximum pixel dimension for decoded GUI textures by key prefix.

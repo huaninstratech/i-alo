@@ -911,6 +911,11 @@ pub enum GuiEvent {
     },
     /// Terminal result of `WorkerCmd::CloudTestConnection`.
     CloudTestResult(Vec<crate::cloud::ProbeStep>),
+    /// Media-mirror counters, plus why mirroring paused when it did.
+    CloudMirrorStatus {
+        stats: crate::cloud::mirror::MirrorStats,
+        message: Option<String>,
+    },
     UpdateDownloadStatus {
         downloading: bool,
         message: String,
@@ -1959,6 +1964,8 @@ pub struct ZaloGuiApp {
     cloud_test: Option<Vec<crate::cloud::ProbeStep>>,
     cloud_test_pending: bool,
     cloud_status: Option<String>,
+    cloud_mirror_stats: Option<crate::cloud::mirror::MirrorStats>,
+    cloud_mirror_message: Option<String>,
     profile_menu_open: bool,
     /// "Xoá dữ liệu tin nhắn cục bộ" is pending confirmation (#21).
     wipe_confirm_open: bool,
@@ -2401,6 +2408,8 @@ impl ZaloGuiApp {
             cloud_test: None,
             cloud_test_pending: false,
             cloud_status: None,
+            cloud_mirror_stats: None,
+            cloud_mirror_message: None,
             profile_menu_open: false,
             wipe_confirm_open: false,
             logout_confirm_open: false,
@@ -2637,6 +2646,7 @@ impl ZaloGuiApp {
             app.send_ai_config();
             let _ = wtx.send(WorkerCmd::AiLoadState);
             let _ = wtx.send(WorkerCmd::CloudLoadConfig);
+            let _ = wtx.send(WorkerCmd::CloudMirrorStatus);
             let plaintext_key = zeroize::Zeroizing::new(app.settings.llm_api_key.clone());
             if plaintext_key.trim().is_empty() {
                 let _ = wtx.send(WorkerCmd::QueryLlmKeyStatus {
@@ -5597,6 +5607,10 @@ impl ZaloGuiApp {
                         }
                         None => {}
                     }
+                }
+                GuiEvent::CloudMirrorStatus { stats, message } => {
+                    self.cloud_mirror_stats = Some(stats);
+                    self.cloud_mirror_message = message;
                 }
                 GuiEvent::CloudTestResult(steps) => {
                     self.cloud_test_pending = false;

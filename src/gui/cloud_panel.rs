@@ -137,5 +137,95 @@ impl ZaloGuiApp {
                     ui.label(RichText::new(msg).color(pal.text_muted).size(11.5));
                 }
             });
+        ui.add_space(14.0);
+        self.render_mirror_settings(ui, pal);
+    }
+
+    fn render_mirror_settings(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
+        ui.label(
+            RichText::new("Chép tệp lên e2")
+                .color(pal.text_primary)
+                .size(13.5)
+                .strong(),
+        );
+        ui.add_space(4.0);
+        egui::Frame::none()
+            .fill(pal.bg_elevated)
+            .stroke(Stroke::new(1.0_f32, pal.border))
+            .rounding(Rounding::same(8.0))
+            .inner_margin(Margin::symmetric(14.0, 12.0))
+            .show(ui, |ui| {
+                let mirror = &mut self.cloud_cfg.mirror;
+                let mut changed = ui
+                    .checkbox(
+                        &mut mirror.enabled,
+                        "Tự chép tệp đính kèm lên e2 (chỉ trên máy giữ phiên Zalo)",
+                    )
+                    .changed();
+                ui.horizontal_wrapped(|ui| {
+                    changed |= ui.checkbox(&mut mirror.photos, "Ảnh").changed();
+                    changed |= ui.checkbox(&mut mirror.voice, "Ghi âm").changed();
+                    changed |= ui.checkbox(&mut mirror.files, "Tài liệu").changed();
+                    changed |= ui.checkbox(&mut mirror.videos, "Video").changed();
+                });
+                changed |= ui
+                    .checkbox(&mut mirror.backfill, "Chép cả tệp của tin nhắn cũ")
+                    .changed();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Bỏ qua tệp lớn hơn (MB)")
+                            .color(pal.text_secondary)
+                            .size(12.0),
+                    );
+                    changed |= ui
+                        .add(egui::DragValue::new(&mut mirror.max_file_mb).range(1..=2000))
+                        .changed();
+                });
+                if changed {
+                    if let Some(tx) = WORKER_TX.get() {
+                        let _ = tx.send(WorkerCmd::CloudSaveConfig {
+                            cfg: self.cloud_cfg.clone(),
+                            secret: None,
+                        });
+                    }
+                }
+                ui.add_space(6.0);
+                if let Some(st) = &self.cloud_mirror_stats {
+                    ui.label(
+                        RichText::new(format!(
+                            "Đã chép {} · đang chờ {} · mất trên Zalo {} · lỗi {} · dung lượng {:.1} MB",
+                            st.uploaded,
+                            st.pending + st.queued,
+                            st.gone,
+                            st.failed,
+                            st.stored_bytes as f64 / (1024.0 * 1024.0)
+                        ))
+                        .color(pal.text_secondary)
+                        .size(11.8),
+                    );
+                }
+                if let Some(msg) = &self.cloud_mirror_message {
+                    ui.label(RichText::new(msg).color(pal.danger).size(11.5));
+                }
+                ui.horizontal(|ui| {
+                    if ui.small_button("Làm mới").clicked() {
+                        if let Some(tx) = WORKER_TX.get() {
+                            let _ = tx.send(WorkerCmd::CloudMirrorStatus);
+                        }
+                    }
+                    if ui.small_button("Thử lại mục lỗi").clicked() {
+                        if let Some(tx) = WORKER_TX.get() {
+                            let _ = tx.send(WorkerCmd::CloudMirrorRetryFailed);
+                        }
+                    }
+                });
+                ui.label(
+                    RichText::new(
+                        "Tệp được lưu một lần theo nội dung (SHA-256). Khi link Zalo hết hạn, ứng dụng tự lấy bản trên e2.",
+                    )
+                    .color(pal.text_muted)
+                    .size(11.0),
+                );
+            });
     }
 }
