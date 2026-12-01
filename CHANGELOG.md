@@ -5,6 +5,8 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-01
+
 ### Added (Tính năng mới)
 - **Tab Công việc dạng Kanban:**
   - Bố cục giống tab Tin nhắn: thanh bên trái là các nhóm việc kèm số liệu, bên phải là bảng bốn cột **Cần làm → Đang làm → Xong → Bỏ qua**.
