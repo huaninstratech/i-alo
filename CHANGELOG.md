@@ -12,6 +12,14 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
   - Máy đang để "Mặc định" tự chuyển sang Segoe UI. Muốn giữ font cũ: **Cài đặt → Giao diện → Phông chữ hiển thị → Be Vietnam Pro**.
   - macOS và Linux vẫn dùng Be Vietnam Pro.
 
+### Fixed (Sửa lỗi)
+Các lỗi tìm được khi thử bản 0.1.10 trên tài khoản thật:
+- **«Đến tin gốc» báo "Chưa tải tin nhắn gốc"** với việc có tin gốc cũ: app nay tự đọc lịch sử đã lưu trên máy rồi nhảy tới đúng tin. Không gọi máy chủ Zalo.
+- **Mục «@ Nhắc tên tôi» trống** dù việc đến từ tin có nhắc tên bạn: các việc đang mở tạo từ trước bản 0.1.10 được gắn lại nhãn **@ Nhắc tôi** khi mở app.
+- **Giao diện sáng: chữ trắng trên nền sáng, không đọc được** ở mục đang chọn của tab Danh bạ và trên ba nút trong Cài đặt → Đồng bộ tin nhắn. Nguyên nhân chung đã sửa ở theme, nên các nhãn đậm khác cũng hết lỗi này.
+- **Tường nhà:** không còn hiện "Sinh nhật: 01/01/1970" cho tài khoản không công khai ngày sinh; thẻ hoạt động có ngày vô lý (ví dụ năm 2411) nay ghi "Hoạt động gần đây" và không còn chen lên đầu dòng thời gian.
+- **Thông báo "… được … thêm vào nhóm / duyệt vào nhóm"** hiện thành dòng thông báo ở giữa, không còn vẽ thành bong bóng chat.
+
 ## [0.1.10] - 2026-12-01
 
 ### Added (Tính năng mới)

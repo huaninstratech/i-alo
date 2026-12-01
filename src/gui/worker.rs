@@ -604,6 +604,13 @@ pub enum WorkerCmd {
         thread_id: String,
         tag: String,
     },
+    /// Read one conversation's saved messages from the local store, `limit` deep, without
+    /// asking Zalo; answers [`GuiEvent::StoredHistoryLoaded`].
+    LoadStoredHistory {
+        thread_id: String,
+        is_group: bool,
+        limit: usize,
+    },
     /// Summarize one consented thread with the configured model; answers
     /// [`GuiEvent::AiSummaryReady`].
     AiSummarize {
@@ -5388,6 +5395,46 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 run_ai_tick(&gui_tx_clone, Some(thread_id)).await;
                             });
                         }
+                        WorkerCmd::LoadStoredHistory {
+                            thread_id,
+                            is_group,
+                            limit,
+                        } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            let ctx_clone = egui_ctx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let uin = crate::account_manager::active_uin();
+                                if uin.is_empty() {
+                                    return;
+                                }
+                                let epoch = crate::account_manager::account_epoch();
+                                let mut list = vec![Thread {
+                                    presentation: Default::default(),
+                                    unread: Default::default(),
+                                    id: thread_id.clone(),
+                                    name: String::new(),
+                                    preview: String::new(),
+                                    time: String::new(),
+                                    avatar: None,
+                                    is_group,
+                                    messages: Vec::new(),
+                                    vanish: None,
+                                }];
+                                crate::store::load_history_into_threads(
+                                    &crate::store::db_path_for_account(&uin),
+                                    &mut list,
+                                    limit,
+                                );
+                                let loaded = list.into_iter().find(|t| t.id == thread_id);
+                                if let Some(thread) = loaded {
+                                    if crate::account_manager::account_epoch() == epoch {
+                                        let _ = gui_tx_clone
+                                            .send(GuiEvent::StoredHistoryLoaded(thread));
+                                        ctx_clone.request_repaint();
+                                    }
+                                }
+                            });
+                        }
                         WorkerCmd::AiSetThreadTag { thread_id, tag } => {
                             let gui_tx_clone = gui_tx.clone();
                             tokio::task::spawn_blocking(move || {
@@ -6224,6 +6271,9 @@ fn with_active_ai_db<T>(
 fn publish_ai_state(gui_tx: &GuiTx, with_states: bool) {
     let loaded = with_active_ai_db(|conn| {
         let states = if with_states {
+            if let Some(cfg) = crate::ai_tasks::runtime_config() {
+                crate::ai_tasks::backfill_mentions(conn, &cfg.self_name)?;
+            }
             Some((
                 crate::ai_tasks::load_thread_states(conn)?,
                 crate::ai_tasks::thread_tags(conn)?,

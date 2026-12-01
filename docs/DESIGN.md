@@ -162,6 +162,7 @@ Bảng màu xám xanh lạnh, một nhấn xanh dương, màu trạng thái dị
 - **macOS, Linux, hoặc khi máy thiếu Segoe UI:** Be Vietnam Pro (`BeVietnamPro-Regular.ttf` + `BeVietnamPro-SemiBold.ttf` đóng gói sẵn, đủ dấu tiếng Việt).
 - Người dùng đổi được trong **Cài đặt → Giao diện → Phông chữ hiển thị**. Giá trị lưu `default` luôn đi theo nền tảng (`resolve_ui_font` trong `src/gui/theme.rs`).
 - **Nét đậm thật** (họ `semibold`) dùng cho tiêu đề hội thoại, tên hội thoại chưa đọc và tiêu đề trang. `RichText::strong()` chỉ đổi màu, không đổi nét.
+- **Màu của `strong()`:** egui lấy từ màu chữ của widget đang nhấn (`widgets.active`). Ở bản sáng, widget đang nhấn có nền nhạt và chữ tối (`ThemePalette::active_widget_colors`); đặt chữ trắng ở đây sẽ làm mọi nhãn `strong()` không có màu riêng biến mất trên nền sáng.
 **Font biểu tượng:** Lucide (`lucide.ttf` đóng gói sẵn, dùng cho toàn bộ icon UI dạng glyph)
 **Emoji:** ảnh màu Twemoji v17.0.3 (`src/assets/emoji/twemoji72.pack`, đồ hoạ © Twitter, Inc. và các cộng tác viên, giấy phép CC-BY 4.0, xem `TWEMOJI-LICENSE-GRAPHICS.txt`) vẽ đè lên glyph emoji; Noto Emoji (`NotoEmoji-Regular.ttf`, OFL) là glyph đơn sắc giữ chỗ và dự phòng.
 **Dự phòng:** font hệ thống cho CJK (YaHei, SimSun, Malgun, YuGothic, PingFang, Noto CJK), chỉ nạp khi cần.

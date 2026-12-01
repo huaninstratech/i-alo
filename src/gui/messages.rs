@@ -1026,6 +1026,16 @@ pub(super) fn is_system_notice_message(msg: &ChatMessage) -> bool {
         || t.contains("đã đổi tên nhóm")
         || t.contains("đã ghim tin nhắn")
         || t.contains("đã bỏ ghim tin nhắn")
+        || is_member_admission_notice(t)
+}
+
+/// "X được Y thêm vào nhóm" / "X được Y duyệt vào nhóm": the wording Zalo uses when someone
+/// else adds or approves a member. Without this they were drawn as chat bubbles.
+pub fn is_member_admission_notice(text: &str) -> bool {
+    let t = text.trim().trim_end_matches('.');
+    t.chars().count() <= 160
+        && t.contains(" được ")
+        && (t.ends_with(" thêm vào nhóm") || t.ends_with(" duyệt vào nhóm"))
 }
 
 /// Render a centered system event pill (e.g., friend connected, group event).

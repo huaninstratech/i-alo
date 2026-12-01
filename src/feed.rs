@@ -82,6 +82,38 @@ fn parse_u64_any(val: Option<&Value>) -> Option<u64> {
         .or_else(|| v.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
 }
 
+/// Profile activity time in milliseconds, or `None` when the server value is not a believable
+/// date.
+///
+/// Official accounts send values that land centuries ahead. Shown as they are, those posts
+/// sorted above every real one and printed a year such as 2411.
+pub fn profile_activity_ms(raw: Option<u64>, now_ms: i64) -> Option<i64> {
+    /// 2010-01-01 UTC; Zalo did not exist before.
+    const EARLIEST_MS: i64 = 1_262_304_000_000;
+    const DAY_MS: i64 = 86_400_000;
+    let t = raw?;
+    let ms = if t < 100_000_000_000 {
+        t.checked_mul(1000)?
+    } else {
+        t
+    };
+    let ms = i64::try_from(ms).ok()?;
+    (EARLIEST_MS..=now_ms.saturating_add(DAY_MS))
+        .contains(&ms)
+        .then_some(ms)
+}
+
+/// Birthday text as the server sends it, or empty when it is the Unix-epoch placeholder Zalo
+/// returns for accounts without a public birthday.
+pub fn known_birthday(raw: &str) -> String {
+    let text = raw.trim();
+    if matches!(text, "01/01/1970" | "1/1/1970") {
+        String::new()
+    } else {
+        text.to_string()
+    }
+}
+
 pub fn format_vn_timestamp_ms(ts_ms: i64) -> String {
     if ts_ms <= 0 {
         return String::new();
@@ -354,8 +386,8 @@ impl SocialUserProfile {
             .get("sdob")
             .or_else(|| obj.get("dob"))
             .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
+            .map(known_birthday)
+            .unwrap_or_default();
         let status = obj
             .get("status")
             .or_else(|| obj.get("statusMsg"))
@@ -834,8 +866,7 @@ impl crate::session::Session {
             if !my_photos.is_empty() {
                 let my_ts_ms = my_profile_opt
                     .as_ref()
-                    .and_then(|p| p.last_action_time)
-                    .map(|t| if t < 100_000_000_000 { (t * 1000) as i64 } else { t as i64 })
+                    .and_then(|p| profile_activity_ms(p.last_action_time, now_ms))
                     .unwrap_or(now_ms);
                 let feed_id = format!("my_album_{my_uid}");
                 seen_feed_ids.insert(feed_id.clone());
@@ -1014,9 +1045,7 @@ impl crate::session::Session {
             }
             let (display_name, avatar_url, status_text, ts_ms) =
                 if let Some(prof) = profile_map.get(&clean_uid) {
-                    let ts = prof
-                        .last_action_time
-                        .map(|t| if t < 100_000_000_000 { (t * 1000) as i64 } else { t as i64 })
+                    let ts = profile_activity_ms(prof.last_action_time, now_ms)
                         .unwrap_or(now_ms - 1_000);
                     let best_name = if !is_placeholder_author_name(&prof.display_name, &clean_uid) {
                         prof.display_name.clone()
@@ -1084,10 +1113,7 @@ impl crate::session::Session {
                 continue;
             }
 
-            let ts_ms = prof
-                .last_action_time
-                .map(|t| if t < 100_000_000_000 { (t * 1000) as i64 } else { t as i64 })
-                .unwrap_or(0);
+            let ts_ms = profile_activity_ms(prof.last_action_time, now_ms).unwrap_or(0);
             let date_str = if ts_ms > 0 {
                 format_vn_timestamp_ms(ts_ms)
             } else {

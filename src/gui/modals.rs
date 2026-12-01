@@ -10452,6 +10452,7 @@ impl ZaloGuiApp {
                 } else {
                     Color32::from_rgb(229, 241, 255)
                 };
+                let active_row_fg = if pal.is_dark { Color32::WHITE } else { pal.primary };
 
                 for (tab, icon, label) in [
                     (ContactsSubTab::Friends, lucide::USER, "Danh sách bạn bè"),
@@ -10487,7 +10488,7 @@ impl ZaloGuiApp {
                         icon,
                         17.0,
                         if active {
-                            Color32::WHITE
+                            active_row_fg
                         } else {
                             pal.text_secondary
                         },
@@ -10498,7 +10499,7 @@ impl ZaloGuiApp {
                         label,
                         FontId::proportional(13.5),
                         if active {
-                            Color32::WHITE
+                            active_row_fg
                         } else {
                             pal.text_primary
                         },
@@ -11041,10 +11042,11 @@ impl ZaloGuiApp {
                             );
                             let sub_raw = prof.status.replace('\n', " ");
                             let sub_trim = sub_raw.trim();
+                            let birthday = crate::feed::known_birthday(&prof.sdob);
                             let sub_line = if !sub_trim.is_empty() {
                                 truncate_chars(sub_trim, 24).into_owned()
-                            } else if !prof.sdob.is_empty() {
-                                format!("Sinh nhật: {}", prof.sdob)
+                            } else if !birthday.is_empty() {
+                                format!("Sinh nhật: {birthday}")
                             } else {
                                 "Xem tường cá nhân".to_string()
                             };
@@ -11273,7 +11275,7 @@ impl ZaloGuiApp {
                                 RichText::new(format!(
                                     "UID: {}  ·  Ngày sinh: {}",
                                     prof.uid,
-                                    if prof.sdob.is_empty() {
+                                    if crate::feed::known_birthday(&prof.sdob).is_empty() {
                                         "Ẩn"
                                     } else {
                                         &prof.sdob

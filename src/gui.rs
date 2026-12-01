@@ -40,8 +40,9 @@ pub(crate) mod worker;
 pub(crate) mod workspace;
 
 pub use messages::{
-    compute_video_thumb_size, cover_uv_for, image_file_preview_size, media_source_size,
-    parse_inline_md_runs, parse_inline_md_runs_for_message, photo_display_size, InlineMdRun,
+    compute_video_thumb_size, cover_uv_for, image_file_preview_size, is_member_admission_notice,
+    media_source_size, parse_inline_md_runs, parse_inline_md_runs_for_message,
+    photo_display_size, InlineMdRun,
 };
 use messages::*;
 use poll_card::*;
@@ -1009,6 +1010,8 @@ pub enum GuiEvent {
     },
     LoggedOut,
     HistoryReachedStart(String),
+    /// Saved messages of one conversation, read for a jump to an older message.
+    StoredHistoryLoaded(Thread),
     /// An account that is signed in but not shown received new messages.
     BackgroundAccountActivity(crate::background_accounts::BackgroundActivity),
     AccountSwitched {
@@ -1595,6 +1598,20 @@ struct QuoteJump {
     highlight_until: std::time::Instant,
     scroll_pending: bool,
 }
+
+/// A jump to a message that is not in memory yet. It waits here while the worker reads the
+/// conversation's older messages from the local store.
+struct PendingJump {
+    thread_id: String,
+    reference: String,
+    /// egui time, in seconds, after which the search gives up. Set on the first frame.
+    give_up_at: Option<f64>,
+}
+
+/// How long a pending jump waits for the local store before it reports "not found".
+const PENDING_JUMP_WAIT_SECS: f64 = 6.0;
+/// How deep the local store is read for a pending jump, in messages.
+const PENDING_JUMP_DEPTH: usize = 2000;
 
 impl QuoteJump {
     fn target_index(&self, thread_id: &str, messages: &[ChatMessage]) -> Option<usize> {
@@ -2237,6 +2254,7 @@ pub struct ZaloGuiApp {
     /// (thread id, number of newest bubbles rendered) — see `CHAT_RENDER_STEP`.
     chat_render_window: (String, usize),
     quote_jump: Option<QuoteJump>,
+    pending_jump: Option<PendingJump>,
     /// Twemoji textures painted over emoji glyphs at the end of each frame.
     color_emoji: color_emoji::ColorEmoji,
     ime_active: bool,
@@ -2643,6 +2661,7 @@ impl ZaloGuiApp {
             event_tx: tx.clone(),
             chat_render_window: (String::new(), CHAT_RENDER_STEP),
             quote_jump: None,
+            pending_jump: None,
             color_emoji: Default::default(),
             ime_active: false,
             ime_just_committed: false,
@@ -3421,17 +3440,70 @@ impl ZaloGuiApp {
         self.reminder_due_pending
             .retain(|r| !(r.thread_id == thread_id && r.msg_id == msg_id));
         if has_msg {
-            self.filter_starred_only = false;
-            self.in_chat_search_open = false;
-            self.in_chat_search_query.clear();
-            self.quote_jump = Some(QuoteJump {
+            self.start_quote_jump(thread_id.to_string(), reference);
+        } else {
+            let thread = &self.threads[idx];
+            if let Some(tx) = WORKER_TX.get() {
+                let _ = tx.send(WorkerCmd::LoadStoredHistory {
+                    thread_id: thread_id.to_string(),
+                    is_group: thread.is_group,
+                    limit: (thread.messages.len() + PENDING_JUMP_DEPTH / 2).max(PENDING_JUMP_DEPTH),
+                });
+            }
+            self.pending_jump = Some(PendingJump {
                 thread_id: thread_id.to_string(),
                 reference,
-                highlight_until: std::time::Instant::now() + std::time::Duration::from_secs(5),
-                scroll_pending: true,
+                give_up_at: None,
             });
+            self.show_toast("Đang tìm tin gốc trong lịch sử đã lưu…");
+        }
+    }
+
+    /// Scrolls the open conversation to `reference` and highlights it for a few seconds.
+    fn start_quote_jump(&mut self, thread_id: String, reference: String) {
+        self.filter_starred_only = false;
+        self.in_chat_search_open = false;
+        self.in_chat_search_query.clear();
+        self.quote_jump = Some(QuoteJump {
+            thread_id,
+            reference,
+            highlight_until: std::time::Instant::now() + std::time::Duration::from_secs(5),
+            scroll_pending: true,
+        });
+    }
+
+    /// Finishes a jump that waited for [`GuiEvent::StoredHistoryLoaded`], or reports that the
+    /// saved history does not hold the message either.
+    fn resolve_pending_jump(&mut self, ctx: &egui::Context) {
+        let Some(pending) = self.pending_jump.as_mut() else {
+            return;
+        };
+        let now = ctx.input(|i| i.time);
+        let give_up_at = *pending
+            .give_up_at
+            .get_or_insert(now + PENDING_JUMP_WAIT_SECS);
+        let (thread_id, reference) = (pending.thread_id.clone(), pending.reference.clone());
+        let open_thread = self
+            .threads
+            .get(self.selected_thread_index)
+            .filter(|t| t.id == thread_id);
+        let is_open = open_thread.is_some();
+        let is_loaded = open_thread.is_some_and(|t| {
+            t.messages
+                .iter()
+                .any(|m| crate::message_navigation::message_matches_reference(m, &reference))
+        });
+        if is_loaded {
+            self.pending_jump = None;
+            self.start_quote_jump(thread_id, reference);
+            ctx.request_repaint();
+        } else if !is_open || now > give_up_at {
+            self.pending_jump = None;
+            if is_open {
+                self.show_toast("Không tìm thấy tin gốc trong lịch sử đã lưu trên máy này.");
+            }
         } else {
-            self.show_toast("Chưa tải tin nhắn gốc — hãy tải thêm lịch sử rồi thử lại.");
+            ctx.request_repaint_after(std::time::Duration::from_millis(150));
         }
     }
 
@@ -5440,6 +5512,11 @@ impl ZaloGuiApp {
                     // Drawer Scripts đọc log trực tiếp từ DB khi render nên chỉ cần repaint.
                     ctx.request_repaint();
                 }
+                GuiEvent::StoredHistoryLoaded(thread) => {
+                    if let Some(existing) = self.threads.iter_mut().find(|t| t.id == thread.id) {
+                        crate::chat::merge_thread_into(existing, thread, false);
+                    }
+                }
                 GuiEvent::HistoryReachedStart(tid) => {
                     self.history_reached_start.insert(tid);
                     self.show_toast("Đã hiển thị toàn bộ lịch sử tin nhắn của cuộc trò chuyện này");
@@ -6625,6 +6702,7 @@ impl ZaloGuiApp {
             self.render_toast_overlay(ctx, &pal);
         } else {
             self.mark_active_thread_read_if_focused(ctx);
+            self.resolve_pending_jump(ctx);
             self.render_app_lock_setup_modal(ctx, &pal);
             self.render_chat_workspace(ctx, &pal);
         }

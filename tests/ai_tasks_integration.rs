@@ -3,8 +3,8 @@ use std::net::TcpListener;
 
 use rusqlite::{params, Connection};
 use zalo_rust::ai_tasks::{
-    append_summary_note, build_prompt, build_summary_payload, claim_due_tasks, clean_summary,
-    commit_run, dedupe_key, extract_json_object, format_due, is_due, list_tasks,
+    append_summary_note, backfill_mentions, build_prompt, build_summary_payload, claim_due_tasks,
+    clean_summary, commit_run, dedupe_key, extract_json_object, format_due, is_due, list_tasks,
     load_thread_states, messages_after, messages_before, newest_within_budget, normalize_tag,
     open_tasks, parse_and_validate, parse_due, pending_stats, preset_due_ms, record_failure,
     run_tick, set_thread_enabled, set_thread_tag, summarize_thread, take_within_budget,
@@ -958,5 +958,79 @@ fn mentions_of_the_account_reach_the_prompt_and_the_task() {
     assert!(
         !mention_of("Việc tự nhắc"),
         "my own message is not a mention of me"
+    );
+}
+
+#[test]
+fn tasks_made_before_the_mention_link_are_flagged_once() {
+    let st = store();
+    let conn = st.connection();
+    insert_message(
+        conn,
+        "g1",
+        "m1",
+        "@Lê Đức Huấn dự án U285 có phần làm ống",
+        NOW,
+        false,
+    );
+    insert_message(conn, "g1", "m2", "ok anh", NOW + MIN, false);
+    insert_message(
+        conn,
+        "g1",
+        "m3",
+        "@Lê Đức Huấn tôi tự nhắc",
+        NOW + 2 * MIN,
+        true,
+    );
+    set_thread_enabled(conn, "g1", true, "opencode.ai", 5, NOW).unwrap();
+    let out = AiOutput {
+        new_tasks: vec![
+            task("Trao đổi dự án U285", "m1"),
+            task("Việc không nhắc tên", "m2"),
+            task("Việc tự nhắc", "m3"),
+            task("Việc đã xong", "m1"),
+        ],
+        ..AiOutput::default()
+    };
+    let mut before_link = commit("g1", "opencode.ai", &out, (NOW, "m3"));
+    before_link.self_name = "";
+    commit_run(conn, &before_link).unwrap();
+    let id_of = |title: &str| {
+        list_tasks(conn, NOW)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.title == title)
+            .map(|t| t.task_id)
+            .unwrap()
+    };
+    update_task(
+        conn,
+        &id_of("Việc đã xong"),
+        &AiTaskChange::MoveTo(TaskColumn::Done),
+        NOW,
+    )
+    .unwrap();
+    let mentions = |conn: &Connection| -> Vec<String> {
+        let mut titles: Vec<String> = list_tasks(conn, NOW)
+            .unwrap()
+            .into_iter()
+            .filter(|t| t.is_mention)
+            .map(|t| t.title)
+            .collect();
+        titles.sort();
+        titles
+    };
+    assert!(mentions(conn).is_empty(), "no account name, no flag");
+
+    assert_eq!(backfill_mentions(conn, "Lê Đức Huấn Vnbim").unwrap(), 1);
+    assert_eq!(
+        mentions(conn),
+        vec!["Trao đổi dự án U285".to_string()],
+        "only the open task from an incoming message that names the account"
+    );
+    assert_eq!(
+        backfill_mentions(conn, "Lê Đức Huấn Vnbim").unwrap(),
+        0,
+        "a second pass finds nothing new"
     );
 }
