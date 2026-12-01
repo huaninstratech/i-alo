@@ -1221,6 +1221,20 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                         }
                     }
                 }
+                if let Some(addr) = std::env::var("CTDOZLITE_GATEWAY_LISTEN")
+                    .ok()
+                    .and_then(|v| v.parse::<std::net::SocketAddr>().ok())
+                {
+                    let s_gw = session.clone();
+                    let gw_dir = std::env::current_dir().unwrap_or_default();
+                    tokio::spawn(async move {
+                        if let Err(e) =
+                            crate::gateway::run_gateway_server(s_gw, addr, gw_dir).await
+                        {
+                            crate::logger::log_error("gateway", &format!("{e:#}"));
+                        }
+                    });
+                }
                 {
                     let s_sched = session.clone();
                     let gui_tx_sched = gui_tx.clone();

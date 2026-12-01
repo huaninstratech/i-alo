@@ -67,15 +67,53 @@ pub const CMD_SYNC_MOBILE_WAKE_UP: u16 = 592;
 static WS_OUTBOUND_TX: std::sync::Mutex<Option<mpsc::UnboundedSender<Vec<u8>>>> =
     std::sync::Mutex::new(None);
 
-/// Send a raw encoded frame over the active `zpw_ws` WebSocket if connected.
-pub fn send_ws_frame(cmd: u16, sub_cmd: u8, version: u8, data: Option<&Value>) -> bool {
-    let frame = encode_frame(cmd, sub_cmd, version, data);
+/// Decoded events of the active socket, shared with paired devices in gateway mode.
+static EVENT_TAP: std::sync::OnceLock<tokio::sync::broadcast::Sender<WsEvent>> =
+    std::sync::OnceLock::new();
+
+/// Last `AUTHEN` event of the active socket, replayed to devices that connect later.
+static LAST_AUTH_EVENT: std::sync::Mutex<Option<WsEvent>> = std::sync::Mutex::new(None);
+
+fn event_tap() -> &'static tokio::sync::broadcast::Sender<WsEvent> {
+    EVENT_TAP.get_or_init(|| tokio::sync::broadcast::channel(1024).0)
+}
+
+/// Receive every event the active socket decodes from now on (gateway mode).
+pub fn subscribe_events() -> tokio::sync::broadcast::Receiver<WsEvent> {
+    event_tap().subscribe()
+}
+
+/// The active socket's last `AUTHEN` event, if it has authenticated.
+pub fn last_auth_event() -> Option<WsEvent> {
+    LAST_AUTH_EVENT.lock().ok().and_then(|g| g.clone())
+}
+
+/// Hand an event of the active socket to [`subscribe_events`] listeners.
+pub fn publish_event(ev: &WsEvent) {
+    if ev.cmd == CMD_AUTHEN {
+        if let Ok(mut g) = LAST_AUTH_EVENT.lock() {
+            *g = Some(ev.clone());
+        }
+    }
+    let tap = event_tap();
+    if tap.receiver_count() > 0 {
+        let _ = tap.send(ev.clone());
+    }
+}
+
+/// Send an already encoded frame over the active `zpw_ws` WebSocket if connected.
+pub fn send_raw_frame(frame: Vec<u8>) -> bool {
     if let Ok(guard) = WS_OUTBOUND_TX.lock() {
         if let Some(ref tx) = *guard {
             return tx.send(frame).is_ok();
         }
     }
     false
+}
+
+/// Send a raw encoded frame over the active `zpw_ws` WebSocket if connected.
+pub fn send_ws_frame(cmd: u16, sub_cmd: u8, version: u8, data: Option<&Value>) -> bool {
+    send_raw_frame(encode_frame(cmd, sub_cmd, version, data))
 }
 
 /// Emit `SYNC_MESSAGE.REQUEST_MOBILE_WAKE_UP` (`cmd 592`, `subCmd 0`) over the live WebSocket
@@ -296,7 +334,7 @@ pub fn decrypt_payload(cipher_key: Option<&[u8]>, encrypt: u8, data: &str) -> Re
 // -- client --------------------------------------------------------------------
 
 /// One decrypted socket event.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WsEvent {
     pub cmd: u16,
     pub sub_cmd: u8,
@@ -445,6 +483,30 @@ enum SocketRole {
 
 fn spawn_with_role(sess: Session, role: SocketRole) -> mpsc::UnboundedReceiver<WsEvent> {
     let (tx, rx) = mpsc::unbounded_channel();
+    if let Some(remote) = sess.remote.clone() {
+        tokio::spawn(async move {
+            if role == SocketRole::Passive {
+                tx.closed().await;
+                return;
+            }
+            let mut backoff = 2u64;
+            loop {
+                match run_remote_once(&remote, &tx).await {
+                    Ok(reason) => trace(format!("gateway closed: {reason}")),
+                    Err(e) => trace(format!("gateway error: {e:#}")),
+                }
+                if tx.is_closed() {
+                    break;
+                }
+                tokio::select! {
+                    _ = tx.closed() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(backoff)) => {}
+                }
+                backoff = (backoff * 2).min(30);
+            }
+        });
+        return rx;
+    }
     tokio::spawn(async move {
         let mut backoff = 2u64;
         let mut endpoint_idx = 0usize;
@@ -601,7 +663,11 @@ async fn run_once(
                         return Err(anyhow!("auth rejected: {text}"));
                     }
                     authed = true;
-                    let _ = tx.send(WsEvent { cmd, sub_cmd, version, payload: auth.clone() });
+                    let auth_event = WsEvent { cmd, sub_cmd, version, payload: auth.clone() };
+                    if role == SocketRole::Active {
+                        publish_event(&auth_event);
+                    }
+                    let _ = tx.send(auth_event);
 
                     for (qcmd, qsub) in queues_from_auth(&auth) {
                         let id = format!("req_{req_id}");
@@ -675,8 +741,52 @@ async fn run_once(
                 {
                     crate::logger::log_sync(&format!("WS về cmd={cmd}: {}", payload.to_string().chars().take(400).collect::<String>()));
                 }
-                if tx.send(WsEvent { cmd, sub_cmd, version, payload }).is_err() {
+                let event = WsEvent { cmd, sub_cmd, version, payload };
+                if role == SocketRole::Active {
+                    publish_event(&event);
+                }
+                if tx.send(event).is_err() {
                     return Ok("receiver dropped".into());
+                }
+            }
+        }
+    }
+}
+
+/// Client mode: receive the gateway's decoded events and send this device's frames
+/// through the gateway's socket (ADR 0004).
+async fn run_remote_once(
+    remote: &crate::gateway::RemoteGateway,
+    tx: &mpsc::UnboundedSender<WsEvent>,
+) -> Result<String> {
+    let req = remote.events_request()?;
+    trace(format!("connect gateway {}", remote.base_url()));
+    let (mut ws, _) = connect_async(req).await?;
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    if let Ok(mut g) = WS_OUTBOUND_TX.lock() {
+        *g = Some(out_tx);
+    }
+    loop {
+        tokio::select! {
+            _ = tx.closed() => return Ok("receiver dropped".into()),
+            Some(frame) = out_rx.recv() => {
+                ws.send(Message::Binary(frame)).await?;
+            }
+            incoming = ws.next() => {
+                let Some(incoming) = incoming else {
+                    return Ok("eof".into());
+                };
+                match incoming? {
+                    Message::Text(text) => {
+                        if let Ok(event) = serde_json::from_str::<WsEvent>(&text) {
+                            if tx.send(event).is_err() {
+                                return Ok("receiver dropped".into());
+                            }
+                        }
+                    }
+                    Message::Ping(p) => ws.send(Message::Pong(p)).await?,
+                    Message::Close(c) => return Ok(format!("close {c:?}")),
+                    _ => {}
                 }
             }
         }

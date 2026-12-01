@@ -559,6 +559,28 @@ pub struct Session {
     pub expired_at: Option<i64>,
     /// Optional outbound proxy URL (`http://`, `https://`, `socks5://`, `socks5h://`) for multi-account setups (#64).
     pub proxy_url: Option<String>,
+    /// Paired gateway that sends this session's requests to Zalo (client mode, ADR 0004).
+    ///
+    /// When set, the cookie stays on the gateway: [`Session::send`] and
+    /// [`Session::post_multipart`] go through it, and `zpw_sek` only holds
+    /// [`crate::gateway::REMOTE_SESSION_COOKIE`].
+    pub remote: Option<Arc<crate::gateway::RemoteGateway>>,
+}
+
+/// Whether Zalo expects the session cookie on `url` (`zalo.me` / `zaloapp.com` hosts).
+fn is_zalo_cookie_host(url: &str) -> bool {
+    reqwest::Url::parse(url)
+        .map(|u| {
+            u.host_str()
+                .map(|h| {
+                    h == "zalo.me"
+                        || h.ends_with(".zalo.me")
+                        || h == "zaloapp.com"
+                        || h.ends_with(".zaloapp.com")
+                })
+                .unwrap_or(false)
+        })
+        .unwrap_or_else(|_| url.contains("zalo.me") || url.contains("zaloapp.com"))
 }
 
 /// Normalize and validate a proxy URL string (`http://`, `https://`, `socks5://`, `socks5h://`, or `host:port`, #64).
@@ -749,6 +771,7 @@ impl Session {
             dump_raw,
             expired_at: None,
             proxy_url: env_proxy,
+            remote: None,
         })
     }
 
@@ -822,7 +845,7 @@ impl Session {
     /// Seed `zpw_sek` into `self.jar` for both `.zaloapp.com` and `.chat.zalo.me` domain families
     /// and all known Zalo service hosts (#115).
     pub fn seed_zpw_sek_cookies(&self, v: &str) {
-        if v.is_empty() || v == "EXPIRED" {
+        if v.is_empty() || v == "EXPIRED" || self.remote.is_some() {
             return;
         }
         let domain_seeds = [
@@ -1043,10 +1066,10 @@ impl Session {
         }
     }
 
-    /// Save the authenticated session to disk so subsequent runs can restore it without re-authenticating.
-    pub fn save_to_file(&self, path: &str) -> Result<()> {
+    /// The on-disk form of this session (`session.json`).
+    pub fn to_saved(&self) -> SavedSession {
         use base64::Engine;
-        let saved = SavedSession {
+        SavedSession {
             imei: self.imei.clone(),
             computer_name: self.computer_name.clone(),
             secret_key_b64: self
@@ -1059,7 +1082,12 @@ impl Session {
             domains: self.domains.clone(),
             expired_at: self.expired_at,
             proxy_url: self.proxy_url.clone(),
-        };
+        }
+    }
+
+    /// Save the authenticated session to disk so subsequent runs can restore it without re-authenticating.
+    pub fn save_to_file(&self, path: &str) -> Result<()> {
+        let saved = self.to_saved();
         let text = serde_json::to_string_pretty(&saved)?;
         crate::data_dir::write_private_atomic(std::path::Path::new(path), text.as_bytes())?;
         Ok(())
@@ -1145,6 +1173,7 @@ impl Session {
 
         self.login = saved.login;
 
+        self.remote = crate::gateway::remote_for_current_dir();
         if let Some(s) = sek {
             self.set_zpw_sek(s);
         } else {
@@ -1378,26 +1407,36 @@ impl Session {
         body.extend_from_slice(tail.as_bytes());
 
         let start = std::time::Instant::now();
-        let mut rb = self
-            .http
-            .request(Method::POST, url)
-            .timeout(std::time::Duration::from_secs(90))
-            .header(
-                "Content-Type",
-                format!("multipart/form-data; boundary={boundary}"),
-            );
-        if let Some(sek) = self.effective_zpw_sek() {
-            self.seed_zpw_sek_cookies(&sek);
-            rb = rb
-                .header("Cookie", format!("zpw_sek={sek}; _zlang=vi"))
-                .header("zpw_sek", &sek)
-                .header("Origin", "https://chat.zalo.me")
-                .header("Referer", "https://chat.zalo.me/");
-        }
-        let resp = rb.body(body).send().await?;
+        let content_type = format!("multipart/form-data; boundary={boundary}");
+        let (status_code, text) = match self.remote.clone() {
+            Some(remote) => {
+                let (code, bytes) = remote
+                    .relay("POST", url, Some(&content_type), body, true)
+                    .await?;
+                (code, String::from_utf8_lossy(&bytes).into_owned())
+            }
+            None => {
+                let mut rb = self
+                    .http
+                    .request(Method::POST, url)
+                    .timeout(std::time::Duration::from_secs(90))
+                    .header("Content-Type", &content_type);
+                if let Some(sek) = self.effective_zpw_sek() {
+                    self.seed_zpw_sek_cookies(&sek);
+                    rb = rb
+                        .header("Cookie", format!("zpw_sek={sek}; _zlang=vi"))
+                        .header("zpw_sek", &sek)
+                        .header("Origin", "https://chat.zalo.me")
+                        .header("Referer", "https://chat.zalo.me/");
+                }
+                let resp = rb.body(body).send().await?;
+                let code = resp.status().as_u16();
+                (code, resp.text().await?)
+            }
+        };
         let latency_ms = start.elapsed().as_millis();
-        let status = resp.status();
-        let text = resp.text().await?;
+        let status =
+            reqwest::StatusCode::from_u16(status_code).unwrap_or(reqwest::StatusCode::BAD_GATEWAY);
         crate::logger::log_request(
             "POST(multipart)",
             url,
@@ -1456,38 +1495,21 @@ impl Session {
             }
         }
         let method = m.as_str().to_string();
-        let mut rb = self.http.request(m, url);
-        if let Some(sek) = self.effective_zpw_sek() {
-            self.seed_zpw_sek_cookies(&sek);
-            let is_zalo_host = reqwest::Url::parse(url)
-                .map(|u| {
-                    u.host_str()
-                        .map(|h| {
-                            h == "zalo.me"
-                                || h.ends_with(".zalo.me")
-                                || h == "zaloapp.com"
-                                || h.ends_with(".zaloapp.com")
-                        })
-                        .unwrap_or(false)
-                })
-                .unwrap_or_else(|_| url.contains("zalo.me") || url.contains("zaloapp.com"));
-            if is_zalo_host {
-                rb = rb.header("Cookie", format!("zpw_sek={sek}; _zlang=vi"));
-                rb = rb.header("zpw_sek", &sek);
-                rb = rb.header("Origin", "https://chat.zalo.me");
-                rb = rb.header("Referer", "https://chat.zalo.me/");
+        let transport = match self.remote.clone() {
+            Some(remote) => {
+                let content_type = body.as_ref().map(|_| "application/x-www-form-urlencoded");
+                let payload = body.clone().unwrap_or_default().into_bytes();
+                remote
+                    .relay(&method, url, content_type, payload, false)
+                    .await
+                    .map(|(code, bytes)| (code, String::from_utf8_lossy(&bytes).into_owned()))
             }
-        }
-        if let Some(b) = &body {
-            rb = rb
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .body(b.clone());
-        }
-        let resp_result = rb.send().await;
+            None => self.send_direct(m, url, body.as_deref()).await,
+        };
         let latency_ms = start.elapsed().as_millis();
 
-        let resp = match resp_result {
-            Ok(r) => r,
+        let (status_code, text) = match transport {
+            Ok(pair) => pair,
             Err(e) => {
                 crate::logger::log_request(
                     &method,
@@ -1498,12 +1520,11 @@ impl Session {
                     None,
                     Some(&e.to_string()),
                 );
-                return Err(e.into());
+                return Err(e);
             }
         };
-
-        let status = resp.status();
-        let text = resp.text().await?;
+        let status =
+            reqwest::StatusCode::from_u16(status_code).unwrap_or(reqwest::StatusCode::BAD_GATEWAY);
         if self.verbose {
             eprintln!("← {status} {}", truncate(&text, 400));
         }
@@ -1559,6 +1580,76 @@ impl Session {
             return Err(SessionError::new(code, msg).at(url).into());
         }
         Ok(v)
+    }
+
+    /// Send a request straight to Zalo with this session's cookie; returns status and body.
+    async fn send_direct(&self, m: Method, url: &str, body: Option<&str>) -> Result<(u16, String)> {
+        let mut rb = self.http.request(m, url);
+        if let Some(sek) = self.effective_zpw_sek() {
+            self.seed_zpw_sek_cookies(&sek);
+            if is_zalo_cookie_host(url) {
+                rb = rb
+                    .header("Cookie", format!("zpw_sek={sek}; _zlang=vi"))
+                    .header("zpw_sek", &sek)
+                    .header("Origin", "https://chat.zalo.me")
+                    .header("Referer", "https://chat.zalo.me/");
+            }
+        }
+        if let Some(b) = body {
+            rb = rb
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .body(b.to_string());
+        }
+        let resp = rb.send().await?;
+        let code = resp.status().as_u16();
+        Ok((code, resp.text().await?))
+    }
+
+    /// Forward a paired device's request to Zalo with this session's cookie (gateway side,
+    /// ADR 0004); returns Zalo's status and raw body for the device to decode.
+    ///
+    /// The caller has already checked `url` with [`crate::gateway::is_relay_target_allowed`].
+    /// `always_cookie` mirrors [`Session::post_multipart`], which sends the cookie to any
+    /// upload host; otherwise only `zalo.me` / `zaloapp.com` hosts receive it.
+    ///
+    /// # Errors
+    /// Returns an error for a method other than `GET` / `POST`, or a transport failure.
+    pub async fn relay_upstream(
+        &self,
+        method: &str,
+        url: &str,
+        content_type: Option<&str>,
+        body: Vec<u8>,
+        always_cookie: bool,
+    ) -> Result<(u16, Vec<u8>)> {
+        let m = match method {
+            "GET" => Method::GET,
+            "POST" => Method::POST,
+            other => bail!("unsupported relay method {other}"),
+        };
+        let mut rb = self
+            .http
+            .request(m, url)
+            .timeout(std::time::Duration::from_secs(120));
+        if let Some(sek) = self.effective_zpw_sek() {
+            self.seed_zpw_sek_cookies(&sek);
+            if always_cookie || is_zalo_cookie_host(url) {
+                rb = rb
+                    .header("Cookie", format!("zpw_sek={sek}; _zlang=vi"))
+                    .header("zpw_sek", &sek)
+                    .header("Origin", "https://chat.zalo.me")
+                    .header("Referer", "https://chat.zalo.me/");
+            }
+        }
+        if let Some(ct) = content_type {
+            rb = rb.header("Content-Type", ct);
+        }
+        if !body.is_empty() {
+            rb = rb.body(body);
+        }
+        let resp = rb.send().await?;
+        let code = resp.status().as_u16();
+        Ok((code, resp.bytes().await?.to_vec()))
     }
 
     /// `decryptResp` — when the request was param-encrypted, `data` comes back as
