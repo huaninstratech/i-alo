@@ -12,7 +12,7 @@ use anyhow::Result;
 use session::Session;
 pub use zalo_rust::{
     account_manager, agent, api_mcp, audio, auth, call, chat, clock, crypto, data_dir, endpoints,
-    feed, gui, history_sync, llm, logger, login, media, media_resources, message_model,
+    feed, gateway, gui, history_sync, llm, logger, login, media, media_resources, message_model,
     param_cipher, qr, reactions, scheduler, session, single_instance, socket, storage_manager,
     store, tg_bridge, tui, ui, unread, updater, voip_log,
 };
@@ -201,6 +201,15 @@ fn main() -> Result<()> {
     // Only flips a flag; set early so single-instance errors below are logged in dev mode.
     logger::init(dev_mode);
 
+    if run_gateway_cli(&args)? {
+        return Ok(());
+    }
+    let gateway_listen = match arg_value(&args, "--gateway-listen") {
+        Some(raw) => Some(parse_gateway_listen(&raw)?),
+        None => None,
+    };
+    let gateway_only = gateway_listen.is_some() && args.iter().any(|a| a == "--gateway-only");
+
     // Checked before `--logout` so a second launch cannot delete the running GUI's session.
     let launches_gui = LaunchFlags {
         gui: force_gui,
@@ -211,6 +220,7 @@ fn main() -> Result<()> {
         agent: agent_mode,
         tg_bridge,
         headless_api: api_port.is_some() && args.iter().any(|a| a == "--api-only"),
+        headless_gateway: gateway_only,
         phone: args.iter().any(|a| a.starts_with("--phone")),
     }
     .launches_gui();
@@ -305,6 +315,15 @@ fn main() -> Result<()> {
     } else {
         false
     };
+    if let Some(remote) = &s.remote {
+        if gateway_listen.is_some() {
+            anyhow::bail!("Máy này đang là client của máy đại diện, không thể làm máy đại diện");
+        }
+        user_msg!(
+            "🔗 Chế độ client: mọi yêu cầu Zalo đi qua máy đại diện {}",
+            remote.base_url()
+        );
+    }
 
     // `--agent --thread <id>`: per-thread autonomous loop (dry-run unless --agent-send).
     if agent_mode {
@@ -351,6 +370,16 @@ fn main() -> Result<()> {
 
     let launch_gui = force_gui
         || (!force_tui && !force_qr && !args.iter().any(|a| a.starts_with("--phone")));
+
+    if let Some(addr) = gateway_listen {
+        if gateway_only {
+            return run_headless_gateway(s, addr);
+        }
+        if launch_gui {
+            std::env::set_var("CTDOZLITE_GATEWAY_LISTEN", addr.to_string());
+            println!("🛰️ Máy đại diện sẽ lắng nghe tại http://{addr} (ghép đôi: ctdozlite --gateway-pair)");
+        }
+    }
 
     // If `--api-port <PORT>` is set without `--gui`/`--tui`, run headless REST + MCP server if `--api-only` is passed;
     // otherwise spawn the REST server inside the worker (GUI) or TUI async runtime (#35).
@@ -623,6 +652,8 @@ struct LaunchFlags {
     tg_bridge: bool,
     /// `--api-only` with a port: the headless REST server, which returns before the GUI.
     headless_api: bool,
+    /// `--gateway-listen` with `--gateway-only`: the headless gateway, which returns before the GUI.
+    headless_gateway: bool,
     phone: bool,
 }
 
@@ -632,7 +663,7 @@ impl LaunchFlags {
     /// headless API server return first whatever `--gui` says; a bare `--logout` returns
     /// after deleting the session.
     fn launches_gui(self) -> bool {
-        if self.agent || self.tg_bridge || self.mcp || self.headless_api {
+        if self.agent || self.tg_bridge || self.mcp || self.headless_api || self.headless_gateway {
             return false;
         }
         if self.logout && !self.gui && !self.tui && !self.qr {
@@ -640,4 +671,148 @@ impl LaunchFlags {
         }
         self.gui || !(self.tui || self.qr || self.phone)
     }
+}
+
+/// Value following `flag` on the command line (`--flag value` or `--flag=value`).
+fn arg_value(args: &[String], flag: &str) -> Option<String> {
+    let prefix = format!("{flag}=");
+    args.iter()
+        .position(|a| a == flag)
+        .and_then(|i| args.get(i + 1).cloned())
+        .or_else(|| {
+            args.iter()
+                .find_map(|a| a.strip_prefix(&prefix).map(str::to_string))
+        })
+}
+
+/// Parse `--gateway-listen` (`ip` or `ip:port`, default port 17900) and check it is a
+/// private or tailnet address.
+fn parse_gateway_listen(raw: &str) -> Result<std::net::SocketAddr> {
+    let raw = raw.trim();
+    let addr = match raw.parse::<std::net::IpAddr>() {
+        Ok(ip) => std::net::SocketAddr::new(ip, gateway::DEFAULT_GATEWAY_PORT),
+        Err(_) => raw.parse::<std::net::SocketAddr>().map_err(|_| {
+            anyhow::anyhow!("--gateway-listen cần dạng IP hoặc IP:cổng, nhận được '{raw}'")
+        })?,
+    };
+    if !gateway::is_allowed_listen_addr(&addr) {
+        anyhow::bail!(
+            "--gateway-listen chỉ nhận IP nội bộ/tailnet (127.x, 10.x, 172.16-31.x, 192.168.x, 100.64-127.x, fc00::/7), không nhận {addr}"
+        );
+    }
+    Ok(addr)
+}
+
+/// Refuse to touch the pairing of a data folder while a GUI runs on it.
+fn ensure_no_running_instance() -> Result<Option<single_instance::InstanceGuard>> {
+    match single_instance::acquire(std::path::Path::new(".")) {
+        Ok(single_instance::Acquired::Primary(guard)) => Ok(Some(guard)),
+        Ok(single_instance::Acquired::AlreadyRunning) => {
+            anyhow::bail!("ctdozlite đang chạy trên thư mục dữ liệu này: hãy thoát ứng dụng trước")
+        }
+        Err(err) => {
+            logger::log_error("main::single_instance", &err.to_string());
+            Ok(None)
+        }
+    }
+}
+
+/// One-shot gateway commands; returns `true` when one ran.
+///
+/// * `--gateway-pair` — new one-time pairing code (gateway machine).
+/// * `--gateway-devices` / `--gateway-revoke <id>` — list or remove paired devices.
+/// * `--gateway-join <url> --pair-code <code> [--device-name <name>]` — pair this data folder.
+/// * `--gateway-leave` — forget the pairing of this data folder.
+fn run_gateway_cli(args: &[String]) -> Result<bool> {
+    let here = std::path::Path::new(".");
+    if args.iter().any(|a| a == "--gateway-pair") {
+        let (code, expires_at) = gateway::create_pairing_code(here, gateway::now_secs())?;
+        let minutes = (expires_at - gateway::now_secs()).max(0) / 60;
+        println!("🔑 Mã ghép đôi: {code} (dùng một lần, hết hạn sau {minutes} phút)");
+        println!(
+            "   Trên máy client: ctdozlite --data-dir <thư mục riêng> --gateway-join http://<IP máy đại diện>:{} --pair-code {code}",
+            gateway::DEFAULT_GATEWAY_PORT
+        );
+        return Ok(true);
+    }
+    if args.iter().any(|a| a == "--gateway-devices") {
+        let store = gateway::load_devices(here);
+        if store.devices.is_empty() {
+            println!("Chưa có thiết bị nào được ghép đôi.");
+        }
+        for d in &store.devices {
+            println!("{}  {}  (ghép đôi lúc {} UTC)", d.id, d.name, d.created_at);
+        }
+        return Ok(true);
+    }
+    if let Some(id) = arg_value(args, "--gateway-revoke") {
+        if gateway::revoke_device(here, id.trim())? {
+            println!("✓ Đã thu hồi thiết bị {id}");
+        } else {
+            println!("Không có thiết bị {id}");
+        }
+        return Ok(true);
+    }
+    if let Some(url) = arg_value(args, "--gateway-join") {
+        let code = arg_value(args, "--pair-code")
+            .ok_or_else(|| anyhow::anyhow!("--gateway-join cần --pair-code <mã>"))?;
+        let device_name = arg_value(args, "--device-name").unwrap_or_else(|| {
+            std::env::var("COMPUTERNAME")
+                .or_else(|_| std::env::var("HOSTNAME"))
+                .unwrap_or_default()
+        });
+        let _guard = ensure_no_running_instance()?;
+        let (cfg, saved) = run_async_value(gateway::pair_with_gateway(&url, &code, &device_name))?;
+        gateway::save_client_pairing(here, &cfg, &saved)?;
+        println!(
+            "✓ Đã ghép đôi với máy đại diện {} (thiết bị {})",
+            cfg.url, cfg.device_id
+        );
+        println!("   Chạy ctdozlite với cùng --data-dir để dùng tài khoản qua máy đại diện.");
+        return Ok(true);
+    }
+    if args.iter().any(|a| a == "--gateway-leave") {
+        let _guard = ensure_no_running_instance()?;
+        gateway::leave_gateway(here)?;
+        println!("✓ Đã bỏ ghép đôi; lịch sử tin nhắn trên máy này vẫn được giữ.");
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn run_async_value<T, F: std::future::Future<Output = Result<T>>>(fut: F) -> Result<T> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(fut)
+}
+
+/// `--gateway-listen <addr> --gateway-only`: keep the Zalo socket and serve paired devices
+/// without opening the GUI.
+fn run_headless_gateway(s: Session, addr: std::net::SocketAddr) -> Result<()> {
+    let _guard = match single_instance::acquire(std::path::Path::new(".")) {
+        Ok(single_instance::Acquired::Primary(guard)) => Some(guard),
+        Ok(single_instance::Acquired::AlreadyRunning) => anyhow::bail!(
+            "ctdozlite đang chạy trên thư mục dữ liệu này: dùng --gateway-listen cùng giao diện thay vì --gateway-only"
+        ),
+        Err(err) => {
+            logger::log_error("main::single_instance", &err.to_string());
+            None
+        }
+    };
+    if s.login.is_none() || s.effective_zpw_sek().is_none() {
+        anyhow::bail!(
+            "Máy đại diện cần đăng nhập Zalo trước: mở ctdozlite (giao diện) trên thư mục dữ liệu này để đăng nhập"
+        );
+    }
+    let data_dir = std::env::current_dir()?;
+    println!(
+        "🛰️ Máy đại diện đang lắng nghe tại http://{addr} (ghép đôi: ctdozlite --gateway-pair)"
+    );
+    run_async(async move {
+        let shared = std::sync::Arc::new(tokio::sync::Mutex::new(s));
+        let mut events = socket::spawn(shared.lock().await.clone());
+        tokio::spawn(async move { while events.recv().await.is_some() {} });
+        gateway::run_gateway_server(shared, addr, data_dir).await
+    })
 }

@@ -35,6 +35,6 @@ What we will do, in one paragraph, present tense.
 
 | ADR | Title | Status |
 | :--- | :--- | :--- |
-| — | No decisions recorded yet | — |
+| [0004](0004-gateway-remote-mode.md) | Chế độ máy đại diện (gateway) cho nhiều thiết bị | Proposed |
 
 Related domain language lives in [`/GLOSSARY.md`](../../GLOSSARY.md).

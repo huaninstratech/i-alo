@@ -10,6 +10,8 @@ pub mod crypto;
 pub mod doc_preview;
 pub mod endpoints;
 pub mod feed;
+/// Gateway mode: one machine keeps the Zalo session, paired devices relay through it (ADR 0004).
+pub mod gateway;
 pub mod gui;
 pub mod history_sync;
 pub mod logger;
