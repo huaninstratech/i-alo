@@ -614,6 +614,30 @@ pub enum WorkerCmd {
     /// Read the newest AI runs and the usage against the hourly and daily limits; answers
     /// [`GuiEvent::AiRunsLoaded`].
     AiLoadRuns,
+    /// Report the gateway state of this data folder; answers [`GuiEvent::GatewayState`].
+    GatewayLoadState,
+    /// Serve paired devices on a private address of this machine; answers
+    /// [`GuiEvent::GatewayState`], or [`GuiEvent::GatewayNotice`] when it cannot start.
+    GatewayStart {
+        ip: String,
+    },
+    /// Create a one-time pairing code; answers [`GuiEvent::GatewayPairCode`].
+    GatewayCreatePairCode,
+    /// Remove a paired device; answers [`GuiEvent::GatewayState`].
+    GatewayRevoke {
+        id: String,
+    },
+    /// Scan the private network for gateways; answers [`GuiEvent::GatewayScanDone`].
+    GatewayScan,
+    /// Pair this data folder with a gateway and restart as its client; answers
+    /// [`GuiEvent::GatewayJoinDone`].
+    GatewayJoin {
+        url: String,
+        code: String,
+    },
+    /// Forget the gateway this data folder is paired with and restart; answers
+    /// [`GuiEvent::GatewayJoinDone`] or [`GuiEvent::GatewayNotice`].
+    GatewayLeave,
     /// Summarize one consented thread with the configured model; answers
     /// [`GuiEvent::AiSummaryReady`].
     AiSummarize {
@@ -5348,6 +5372,90 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 publish_ai_runs(&gui_tx_clone);
                             });
                         }
+                        WorkerCmd::GatewayLoadState => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                publish_gateway_state(&gui_tx_clone);
+                            });
+                        }
+                        WorkerCmd::GatewayStart { ip } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            let s_gw = session.clone();
+                            tokio::spawn(async move {
+                                if let Err(reason) = start_gateway(s_gw, &ip).await {
+                                    let _ = gui_tx_clone.send(GuiEvent::GatewayNotice(reason));
+                                }
+                                let _ = tokio::task::spawn_blocking(move || {
+                                    publish_gateway_state(&gui_tx_clone);
+                                })
+                                .await;
+                            });
+                        }
+                        WorkerCmd::GatewayCreatePairCode => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let created = crate::gateway::create_pairing_code(
+                                    std::path::Path::new("."),
+                                    crate::gateway::now_secs(),
+                                );
+                                let _ = gui_tx_clone.send(match created {
+                                    Ok((code, expires_at)) => {
+                                        GuiEvent::GatewayPairCode { code, expires_at }
+                                    }
+                                    Err(e) => GuiEvent::GatewayNotice(format!(
+                                        "Không tạo được mã ghép đôi: {e:#}"
+                                    )),
+                                });
+                            });
+                        }
+                        WorkerCmd::GatewayRevoke { id } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let dir = std::path::Path::new(".");
+                                if let Err(e) = crate::gateway::revoke_device(dir, &id) {
+                                    let _ = gui_tx_clone.send(GuiEvent::GatewayNotice(format!(
+                                        "Không thu hồi được thiết bị: {e:#}"
+                                    )));
+                                }
+                                publish_gateway_state(&gui_tx_clone);
+                            });
+                        }
+                        WorkerCmd::GatewayScan => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                let found = crate::gateway_discovery::scan(
+                                    crate::gateway::DEFAULT_GATEWAY_PORT,
+                                )
+                                .await;
+                                let _ = gui_tx_clone.send(GuiEvent::GatewayScanDone(found));
+                            });
+                        }
+                        WorkerCmd::GatewayJoin { url, code } => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::spawn(async move {
+                                let result = join_gateway(&url, &code).await;
+                                let is_restarting = result.is_ok() && restart_app();
+                                let _ = gui_tx_clone.send(GuiEvent::GatewayJoinDone {
+                                    result,
+                                    is_restarting,
+                                });
+                            });
+                        }
+                        WorkerCmd::GatewayLeave => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let left = crate::gateway::leave_gateway(std::path::Path::new("."));
+                                let _ = gui_tx_clone.send(match left {
+                                    Ok(()) => GuiEvent::GatewayJoinDone {
+                                        result: Ok("máy đại diện (đã bỏ ghép đôi)".to_string()),
+                                        is_restarting: restart_app(),
+                                    },
+                                    Err(e) => GuiEvent::GatewayNotice(format!(
+                                        "Không bỏ ghép đôi được: {e:#}"
+                                    )),
+                                });
+                            });
+                        }
                         WorkerCmd::AiSetThreadEnabled {
                             thread_id,
                             enabled,
@@ -6305,6 +6413,86 @@ fn publish_ai_state(gui_tx: &GuiTx, with_states: bool) {
         }
         Err(e) => crate::logger::log_error("ai_tasks.publish", &e.to_string()),
     }
+}
+
+/// Send the gateway state of the working data folder to the GUI.
+fn publish_gateway_state(gui_tx: &GuiTx) {
+    let dir = std::path::Path::new(".");
+    let _ = gui_tx.send(GuiEvent::GatewayState {
+        listening: crate::gateway::listening_addrs()
+            .iter()
+            .map(|addr| addr.to_string())
+            .collect(),
+        local_addrs: crate::gateway_discovery::local_ipv4_addrs()
+            .iter()
+            .map(|ip| ip.to_string())
+            .collect(),
+        devices: crate::gateway::load_devices(dir).devices,
+        client_url: crate::gateway::load_client_config(dir).map(|cfg| cfg.url),
+        is_pairing_open: crate::gateway::is_pairing_open(dir, crate::gateway::now_secs()),
+    });
+}
+
+/// Bind the gateway on `ip` and serve it in the background.
+///
+/// # Errors
+/// Returns a Vietnamese reason when `ip` is not a private address of this machine or the
+/// port cannot be bound.
+async fn start_gateway(
+    session: std::sync::Arc<tokio::sync::Mutex<crate::session::Session>>,
+    ip: &str,
+) -> Result<(), String> {
+    let ip: std::net::IpAddr = ip
+        .trim()
+        .parse()
+        .map_err(|_| format!("Địa chỉ máy đại diện không hợp lệ: {ip}"))?;
+    let addr = std::net::SocketAddr::new(ip, crate::gateway::DEFAULT_GATEWAY_PORT);
+    if crate::gateway::listening_addrs().contains(&addr) {
+        return Ok(());
+    }
+    let listener = crate::gateway::bind_gateway(&session, addr)
+        .await
+        .map_err(|e| format!("{e:#}"))?;
+    let dir = std::env::current_dir().unwrap_or_default();
+    tokio::spawn(async move {
+        if let Err(e) = crate::gateway::serve_gateway(listener, session, dir).await {
+            crate::logger::log_error("gateway", &format!("{e:#}"));
+        }
+    });
+    Ok(())
+}
+
+/// Pair the working data folder with the gateway at `url`; returns the gateway URL.
+///
+/// # Errors
+/// Returns a Vietnamese reason when the gateway refuses the code or the folder already
+/// holds its own Zalo sign-in.
+async fn join_gateway(url: &str, code: &str) -> Result<String, String> {
+    let (cfg, saved) =
+        crate::gateway::pair_with_gateway(url, code, &crate::gateway::machine_name())
+            .await
+            .map_err(|e| format!("{e:#}"))?;
+    let paired_url = cfg.url.clone();
+    tokio::task::spawn_blocking(move || {
+        crate::gateway::save_client_pairing(std::path::Path::new("."), &cfg, &saved)
+    })
+    .await
+    .map_err(|_| "Không lưu được thông tin ghép đôi".to_string())?
+    .map_err(|e| format!("{e:#}"))?;
+    Ok(paired_url)
+}
+
+/// Start a new process of this app with the same arguments; it takes over once this one
+/// exits ([`crate::single_instance::RELAUNCH_ENV`]). Returns whether it was started.
+fn restart_app() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    std::process::Command::new(exe)
+        .args(std::env::args().skip(1))
+        .env(crate::single_instance::RELAUNCH_ENV, "1")
+        .spawn()
+        .is_ok()
 }
 
 /// Send the active account's newest AI runs and its usage against both limits to the GUI.

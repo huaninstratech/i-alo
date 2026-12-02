@@ -764,6 +764,7 @@ fn ensure_no_running_instance() -> Result<Option<single_instance::InstanceGuard>
 ///
 /// * `--gateway-pair` — new one-time pairing code (gateway machine).
 /// * `--gateway-devices` / `--gateway-revoke <id>` — list or remove paired devices.
+/// * `--gateway-scan` — list the gateways found on this machine's private networks.
 /// * `--gateway-join <url> --pair-code <code> [--device-name <name>]` — pair this data folder.
 /// * `--gateway-leave` — forget the pairing of this data folder.
 fn run_gateway_cli(args: &[String]) -> Result<bool> {
@@ -776,6 +777,23 @@ fn run_gateway_cli(args: &[String]) -> Result<bool> {
             "   Trên máy client: i-alo --data-dir <thư mục riêng> --gateway-join http://<IP máy đại diện>:{} --pair-code {code}",
             gateway::DEFAULT_GATEWAY_PORT
         );
+        return Ok(true);
+    }
+    if args.iter().any(|a| a == "--gateway-scan") {
+        let found = run_async_value(async {
+            Ok(zalo_rust::gateway_discovery::scan(gateway::DEFAULT_GATEWAY_PORT).await)
+        })?;
+        if found.is_empty() {
+            println!("Không tìm thấy máy đại diện nào trong mạng riêng.");
+        }
+        for g in &found {
+            let state = if g.is_pairing {
+                "đang chờ ghép đôi"
+            } else {
+                "chưa tạo mã ghép đôi"
+            };
+            println!("{}  {}  ({state})", g.url, g.name);
+        }
         return Ok(true);
     }
     if args.iter().any(|a| a == "--gateway-devices") {

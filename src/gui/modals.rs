@@ -2305,6 +2305,7 @@ impl ZaloGuiApp {
                                                     spawn_multi_zalo = true;
                                                 }
                                             });
+                                            self.render_gateway_settings(ui, pal);
                                         }
                                         SettingsTab::Privacy => {
                                             lock_now_requested |= self.render_privacy_app_lock_section(ui, ctx, pal);

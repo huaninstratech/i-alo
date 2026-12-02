@@ -25,6 +25,7 @@ mod app_lock_ui;
 pub(crate) mod attachments;
 mod cloud_panel;
 mod color_emoji;
+mod gateway_panel;
 pub(crate) mod messages;
 mod modals;
 mod poll_card;
@@ -901,6 +902,31 @@ pub enum GuiEvent {
     AiTasksLoaded(Vec<crate::ai_tasks::AiTaskRow>),
     /// AI tasks that just came due.
     AiTasksDue(Vec<crate::ai_tasks::AiTaskRow>),
+    /// Gateway state of this data folder: where it listens, this machine's private
+    /// addresses, the paired devices, and the gateway it is itself a client of.
+    GatewayState {
+        listening: Vec<String>,
+        local_addrs: Vec<String>,
+        devices: Vec<crate::gateway::PairedDevice>,
+        client_url: Option<String>,
+        /// Whether a pairing code is still waiting to be used.
+        is_pairing_open: bool,
+    },
+    /// A new pairing code and its expiry (Unix seconds).
+    GatewayPairCode {
+        code: String,
+        expires_at: i64,
+    },
+    /// Vietnamese outcome of a gateway action worth showing.
+    GatewayNotice(String),
+    /// Gateways a scan of the private network found.
+    GatewayScanDone(Vec<crate::gateway_discovery::FoundGateway>),
+    /// Pairing (or unpairing) outcome: the gateway URL or the reason it failed, and
+    /// whether the replacement process was started.
+    GatewayJoinDone {
+        result: Result<String, String>,
+        is_restarting: bool,
+    },
     /// Newest AI runs and the usage against the hourly and daily limits.
     AiRunsLoaded {
         runs: Vec<crate::ai_tasks::AiRunRow>,
@@ -1438,6 +1464,8 @@ pub(crate) struct AppSettings {
     ai_max_calls_per_hour: u32,
     /// AI tokens allowed per local day across all threads; `0` means no cap.
     ai_max_tokens_per_day: u64,
+    /// Private address the gateway listens on at every start; empty keeps it off.
+    gateway_listen_ip: String,
     /// Threads whose label the AI set; a manual label removes the thread from this list.
     ai_labeled_threads: Vec<String>,
     /// When the "Công việc" page was last opened (tasks created later count as new).
@@ -1527,6 +1555,7 @@ impl Default for AppSettings {
             ai_auto_label: false,
             ai_max_calls_per_hour: 30,
             ai_max_tokens_per_day: crate::ai_tasks::DEFAULT_MAX_TOKENS_PER_DAY,
+            gateway_listen_ip: String::new(),
             ai_labeled_threads: Vec::new(),
             ai_tasks_seen_at_ms: 0,
             info_drawer_open: false,
@@ -2031,6 +2060,8 @@ pub struct ZaloGuiApp {
     /// egui time of the last run-log request; `None` asks again on the next frame that
     /// shows the log.
     ai_runs_requested_at: Option<f64>,
+    /// Gateway card in Settings and pairing card on the login screen.
+    gateway_ui: gateway_panel::GatewayUi,
     /// `ai_tasks_seen_at_ms` before the page was opened, for the "Mới" markers.
     ai_tasks_prev_seen_ms: i64,
     /// Editable copy of `cloud_config.json`.
@@ -2490,6 +2521,7 @@ impl ZaloGuiApp {
             ai_runs: Vec::new(),
             ai_usage: crate::ai_tasks::AiUsage::default(),
             ai_runs_requested_at: None,
+            gateway_ui: gateway_panel::GatewayUi::default(),
             ai_tasks_prev_seen_ms: 0,
             cloud_cfg: crate::cloud::config::CloudConfig::default(),
             cloud_secret_draft: String::new(),
@@ -2738,6 +2770,7 @@ impl ZaloGuiApp {
             let _ = wtx.send(WorkerCmd::AiLoadState);
             let _ = wtx.send(WorkerCmd::CloudLoadConfig);
             let _ = wtx.send(WorkerCmd::CloudMirrorStatus);
+            app.start_saved_gateway();
             let plaintext_key = zeroize::Zeroizing::new(app.settings.llm_api_key.clone());
             if plaintext_key.trim().is_empty() {
                 let _ = wtx.send(WorkerCmd::QueryLlmKeyStatus {
@@ -5723,6 +5756,33 @@ impl ZaloGuiApp {
                     self.ai_runs = runs;
                     self.ai_usage = usage;
                 }
+                GuiEvent::GatewayState {
+                    listening,
+                    local_addrs,
+                    devices,
+                    client_url,
+                    is_pairing_open,
+                } => {
+                    let now_s = ctx.input(|i| i.time);
+                    self.on_gateway_state(
+                        listening,
+                        local_addrs,
+                        devices,
+                        client_url,
+                        is_pairing_open,
+                        now_s,
+                    );
+                }
+                GuiEvent::GatewayPairCode { code, expires_at } => {
+                    let now_s = ctx.input(|i| i.time);
+                    self.on_gateway_pair_code(code, expires_at, now_s);
+                }
+                GuiEvent::GatewayNotice(text) => self.on_gateway_notice(text),
+                GuiEvent::GatewayScanDone(found) => self.on_gateway_scan_done(found),
+                GuiEvent::GatewayJoinDone {
+                    result,
+                    is_restarting,
+                } => self.on_gateway_join_done(ctx, result, is_restarting),
                 GuiEvent::AiTasksDue(rows) => {
                     if let Some(first) = rows.first() {
                         if self.settings.enable_notifications
@@ -7727,6 +7787,7 @@ impl ZaloGuiApp {
 
                     // Danh sách tài khoản đã lưu trên thiết bị để đăng nhập lại 1-click (#80, #130).
                     self.render_saved_accounts_on_login(ui, pal);
+                    self.render_gateway_join_on_login(ui, pal);
                     ui.add_space(20.0);
                 });
             });

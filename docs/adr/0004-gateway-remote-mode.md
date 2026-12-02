@@ -16,6 +16,7 @@ Mọi giao tiếp với Zalo trong mã nguồn đi qua ba điểm: `Session::sen
    - `POST /v1/relay` — chuyển tiếp một request (`x-ctdoz-method`, `x-ctdoz-url`, thân nguyên bản) tới Zalo, tự gắn cookie, trả về status gốc trong `x-ctdoz-status` và thân nguyên bản.
    - `GET /v1/events` — WebSocket phát mọi `WsEvent` đã giải mã của socket đang hoạt động (phát lại sự kiện `AUTHEN` gần nhất cho thiết bị mới vào); khung nhị phân từ thiết bị được đẩy vào socket Zalo qua `socket::send_raw_frame`.
    - `GET /v1/health`.
+   - `GET /v1/discover` (không cần token) — trả `app`, tên máy và `pairing` (có mã ghép đôi đang chờ hay không). Dùng cho bước quét mạng; không chứa thông tin tài khoản.
 2. **Thiết bị client** (`--gateway-join <url> --pair-code <mã>` trên một `--data-dir` riêng) lưu `gateway_client.json`; `Session::load_from_file` gắn `Session::remote`. Khi đó `send` / `post_multipart` đi qua relay, `socket::spawn` nối tới `/v1/events`, còn `zpw_sek` chỉ là giá trị giữ chỗ `via-gateway`. Giao diện, SQLite và cache trên thiết bị giữ nguyên.
 3. **Bảo mật:**
    - Chỉ lắng nghe trên loopback, LAN riêng, dải tailnet `100.64.0.0/10` hoặc IPv6 ULA; từ chối `0.0.0.0`/`::`/IP công khai.
@@ -23,6 +24,13 @@ Mọi giao tiếp với Zalo trong mã nguồn đi qua ba điểm: `Session::sen
    - Relay chỉ tới `https` trên `zalo.me`, `zaloapp.com`, `zdn.vn`, `zadn.vn` theo tên miền (không IP, không userinfo, chỉ cổng 443) — chặn SSRF và rò cookie.
    - Không có CORS; thân request tối đa 64 MiB; header phải đến trong 15 giây.
    - Server HTTP dùng `hyper` thay vì tự parse (bài học từ `api_mcp.rs`).
+
+**Bổ sung 2026-12-02 — ghép đôi không cần dòng lệnh:**
+
+- Máy đại diện bật trong Cài đặt (lưu `gateway_listen_ip`, chỉ nhận địa chỉ mạng riêng của chính máy) và tạo mã ghép đôi ở đó.
+- Máy thứ 2 quét mạng ở màn hình đăng nhập (`gateway_discovery::scan`): dò `GET /v1/discover` trên cổng 17900 của dải `/24` quanh mỗi địa chỉ mạng riêng của máy, cộng các máy cùng tailnet do `tailscale status --json` liệt kê; tối đa 1.024 địa chỉ, 64 kết nối cùng lúc. Chỉ dò địa chỉ RFC 1918 và `100.64.0.0/10`.
+- Ghép đôi xong, app tự mở lại bằng cơ chế tiếp quản khoá một-cửa-sổ (`I_ALO_RELAUNCH_AFTER_UPDATE`).
+- Đánh đổi: `/v1/discover` cho mọi máy trong mạng riêng biết tên máy đại diện. Trước đó phản hồi 401 của các đường dẫn khác đã để lộ sự có mặt của máy đại diện, nên phần lộ thêm chỉ là tên máy.
 
 ## Hệ quả
 
