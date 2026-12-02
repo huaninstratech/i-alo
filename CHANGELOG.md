@@ -5,6 +5,8 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-02
+
 ### Added (Tính năng mới)
 - **Dùng một tài khoản trên nhiều máy không cần dòng lệnh** (chi tiết: `docs/MAY_DAI_DIEN.md`):
   - **Máy đang đăng nhập:** Cài đặt → Tài khoản → **Dùng tài khoản này trên máy khác**: bật máy đại diện trên một địa chỉ mạng riêng, tạo mã ghép đôi, xem và thu hồi thiết bị.
