@@ -9,7 +9,8 @@ use zalo_rust::ai_tasks::{
     open_tasks, parse_and_validate, parse_due, pending_stats, preset_due_ms, record_failure,
     run_tick, set_thread_enabled, set_thread_tag, summarize_thread, take_within_budget,
     text_mentions, thread_tags, update_task, AiOutput, AiRuntimeConfig, AiTaskChange, DuePreset,
-    NewTask, OpenTaskRef, PendingStats, PromptInput, PromptMessage, RefMap, RunCommit, TaskColumn,
+    NewTask, OpenTaskRef, PendingStats, PromptInput, PromptMessage, RefMap, RunCommit, RunUsage,
+    TaskColumn,
 };
 use zalo_rust::store::MessageStore;
 
@@ -342,6 +343,7 @@ fn repeated_unreadable_answers_skip_the_batch() {
             true,
             None,
             Some((NOW, "m1".into())),
+            RunUsage::default(),
             NOW,
         )
         .unwrap();
@@ -358,6 +360,7 @@ fn repeated_unreadable_answers_skip_the_batch() {
         true,
         None,
         Some((NOW, "m1".into())),
+        RunUsage::default(),
         NOW,
     )
     .unwrap();
@@ -470,6 +473,7 @@ fn a_forced_tick_turns_a_message_into_a_task() {
         base_url: base,
         model: "deepseek-v4.1-flash".into(),
         max_calls_per_hour: 30,
+        max_tokens_per_day: 0,
         self_name: String::new(),
     };
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -591,6 +595,7 @@ fn summary_cfg(base: String, max_calls_per_hour: u32) -> AiRuntimeConfig {
         base_url: base,
         model: "deepseek-v4.1-flash".into(),
         max_calls_per_hour,
+        max_tokens_per_day: 0,
         self_name: String::new(),
     }
 }

@@ -203,6 +203,64 @@ fn send_cmd(cmd: WorkerCmd) {
     }
 }
 
+/// Highest daily token cap the Settings field accepts, in thousands of tokens.
+const MAX_DAILY_CAP_THOUSANDS: u64 = 100_000;
+/// Seconds between run-log reloads while the log is on screen.
+const RUN_LOG_REFRESH_SECS: f64 = 30.0;
+/// Height of the run-log list. It is also the minimum scrolled height: inside the Settings
+/// scroll area a nested list would otherwise get egui's 64 px default and show one row.
+const RUN_LOG_HEIGHT: f32 = 240.0;
+
+/// One run of the AI run log: when and where, then what it did and what it cost.
+fn render_run_row(
+    ui: &mut egui::Ui,
+    pal: &ThemePalette,
+    run: &crate::ai_tasks::AiRunRow,
+    now_ms: i64,
+) {
+    let thread = if run.thread_name.trim().is_empty() {
+        "Hội thoại không còn trên máy"
+    } else {
+        run.thread_name.as_str()
+    };
+    ui.label(
+        RichText::new(format!(
+            "{} · {thread}",
+            crate::ai_tasks::format_due(run.started_at_ms, now_ms)
+        ))
+        .color(pal.text_primary)
+        .size(11.8),
+    );
+    let is_failed = crate::ai_tasks::is_failed_outcome(&run.outcome);
+    let mut parts = vec![crate::ai_tasks::run_outcome_label(&run.outcome).to_string()];
+    if run.outcome == "ok" {
+        parts.push(format!("{} việc mới", run.new_tasks));
+    }
+    if run.msg_count > 0 {
+        parts.push(format!("đọc {} tin", run.msg_count));
+    }
+    let approx = if run.is_token_estimate {
+        "khoảng "
+    } else {
+        ""
+    };
+    parts.push(format!(
+        "{approx}{} token",
+        crate::ai_tasks::group_digits(run.tokens)
+    ));
+    parts.push(run.model.clone());
+    ui.label(
+        RichText::new(parts.join(" · "))
+            .color(if is_failed {
+                pal.danger_text
+            } else {
+                pal.text_muted
+            })
+            .size(11.2),
+    );
+    ui.add_space(4.0);
+}
+
 impl ZaloGuiApp {
     /// Push the AI settings the worker scheduler should use.
     pub(super) fn send_ai_config(&self) {
@@ -211,8 +269,88 @@ impl ZaloGuiApp {
             base_url: self.settings.llm_base_url.clone(),
             model: self.settings.llm_model.clone(),
             max_calls_per_hour: self.settings.ai_max_calls_per_hour.clamp(1, 300),
+            max_tokens_per_day: self.settings.ai_max_tokens_per_day,
             self_name: self.user_name.clone(),
         }));
+    }
+
+    /// Daily token cap row for Settings, edited in thousands of tokens. Returns whether the
+    /// value changed.
+    pub(super) fn render_ai_daily_cap(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) -> bool {
+        let mut thousands = self.settings.ai_max_tokens_per_day / 1000;
+        let mut is_changed = false;
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("Trần token mỗi ngày (nghìn token, 0 = không giới hạn)")
+                    .color(pal.text_secondary)
+                    .size(12.0),
+            );
+            is_changed = ui
+                .add(
+                    egui::DragValue::new(&mut thousands)
+                        .range(0..=MAX_DAILY_CAP_THOUSANDS)
+                        .speed(10.0),
+                )
+                .changed();
+        });
+        if is_changed {
+            self.settings.ai_max_tokens_per_day = thousands * 1000;
+        }
+        is_changed
+    }
+
+    /// Usage against both AI limits and the newest runs, for Settings. Asks the worker for
+    /// fresh rows while it is on screen.
+    pub(super) fn render_ai_run_log(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
+        let now_s = ui.input(|i| i.time);
+        let is_fresh = matches!(
+            self.ai_runs_requested_at,
+            Some(at) if now_s - at <= RUN_LOG_REFRESH_SECS
+        );
+        if !is_fresh {
+            self.ai_runs_requested_at = Some(now_s);
+            send_cmd(WorkerCmd::AiLoadRuns);
+        }
+        let cap = self.settings.ai_max_tokens_per_day;
+        let cap_text = if cap == 0 {
+            "không giới hạn".to_string()
+        } else {
+            format!("{} token", crate::ai_tasks::group_digits(cap))
+        };
+        ui.add_space(8.0);
+        ui.label(
+            RichText::new(format!(
+                "Hôm nay đã dùng {} token (trần: {cap_text}) · {} / {} lượt gọi trong giờ này",
+                crate::ai_tasks::group_digits(self.ai_usage.tokens_today),
+                self.ai_usage.calls_last_hour,
+                self.settings.ai_max_calls_per_hour.clamp(1, 300),
+            ))
+            .color(pal.text_secondary)
+            .size(11.8),
+        );
+        let title = format!("Nhật ký AI ({} lần chạy gần nhất)", self.ai_runs.len());
+        egui::CollapsingHeader::new(RichText::new(title).color(pal.text_primary).size(12.2))
+            .id_salt("ai_run_log")
+            .show(ui, |ui| {
+                if self.ai_runs.is_empty() {
+                    ui.label(
+                        RichText::new("Chưa có lần chạy nào trong 30 ngày qua.")
+                            .color(pal.text_muted)
+                            .size(11.8),
+                    );
+                    return;
+                }
+                let now_ms = crate::ai_tasks::now_ms();
+                egui::ScrollArea::vertical()
+                    .id_salt("ai_run_log_rows")
+                    .min_scrolled_height(RUN_LOG_HEIGHT)
+                    .max_height(RUN_LOG_HEIGHT)
+                    .show(ui, |ui| {
+                        for run in &self.ai_runs {
+                            render_run_row(ui, pal, run, now_ms);
+                        }
+                    });
+            });
     }
 
     /// Open tasks that are overdue or arrived since the page was last opened.

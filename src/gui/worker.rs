@@ -611,6 +611,9 @@ pub enum WorkerCmd {
         is_group: bool,
         limit: usize,
     },
+    /// Read the newest AI runs and the usage against the hourly and daily limits; answers
+    /// [`GuiEvent::AiRunsLoaded`].
+    AiLoadRuns,
     /// Summarize one consented thread with the configured model; answers
     /// [`GuiEvent::AiSummaryReady`].
     AiSummarize {
@@ -5339,6 +5342,12 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 publish_ai_state(&gui_tx_clone, true);
                             });
                         }
+                        WorkerCmd::AiLoadRuns => {
+                            let gui_tx_clone = gui_tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                publish_ai_runs(&gui_tx_clone);
+                            });
+                        }
                         WorkerCmd::AiSetThreadEnabled {
                             thread_id,
                             enabled,
@@ -6295,6 +6304,22 @@ fn publish_ai_state(gui_tx: &GuiTx, with_states: bool) {
             let _ = gui_tx.send(GuiEvent::AiTasksLoaded(tasks));
         }
         Err(e) => crate::logger::log_error("ai_tasks.publish", &e.to_string()),
+    }
+}
+
+/// Send the active account's newest AI runs and its usage against both limits to the GUI.
+fn publish_ai_runs(gui_tx: &GuiTx) {
+    let loaded = with_active_ai_db(|conn| {
+        Ok((
+            crate::ai_tasks::recent_runs(conn, crate::ai_tasks::RUN_LOG_LIMIT)?,
+            crate::ai_tasks::usage_snapshot(conn, crate::ai_tasks::now_ms())?,
+        ))
+    });
+    match loaded {
+        Ok((runs, usage)) => {
+            let _ = gui_tx.send(GuiEvent::AiRunsLoaded { runs, usage });
+        }
+        Err(e) => crate::logger::log_error("ai_tasks.publish_runs", &e.to_string()),
     }
 }
 

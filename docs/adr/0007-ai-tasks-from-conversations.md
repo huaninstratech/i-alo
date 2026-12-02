@@ -38,9 +38,13 @@ Người dùng muốn AI tự đọc các đoạn chat, phân loại hội tho�
    - Worker kiểm tra mỗi 30 giây.
    - Một hội thoại tới lượt khi có ≥8 tin mới, hoặc chat im 3 phút, hoặc có tin đã chờ quá 15 phút. Mỗi hội thoại cách nhau ít nhất 2 phút. Mỗi vòng xử lý tối đa 3 hội thoại.
    - Mặc định tối đa 30 lượt gọi mỗi giờ, đếm theo `ai_runs`.
+   - Trần token mỗi ngày (mặc định 2.000.000, 0 là bỏ trần), tính theo ngày lịch của máy:
+     - Kiểm tra trước mỗi vòng chạy và trước mỗi lần tóm tắt. Một vòng đã được phép bắt đầu thì chạy hết, nên tổng trong ngày có thể vượt trần đúng bằng số token của vòng đó.
+     - Mỗi dòng `ai_runs` tính số token nhà cung cấp báo về, cộng cả hai lần gọi khi có thử lại. Lần AI trả lời nhưng không đọc được vẫn ghi token.
+     - Dòng không có số token nào thì ước lượng `prompt_chars / 2`. Lần gọi không nhận được trả lời ghi `prompt_chars = 0` nên không tính.
    - Gặp lỗi thì giãn nhịp 1/2/5/15/60 phút, theo `Retry-After` nếu có. Key bị từ chối (401/403) thì dừng và báo.
    - Con trỏ chỉ tiến sau khi đã lưu xong. Trước khi lưu, app kiểm tra lại sự đồng ý trong cùng transaction.
-6. **Lưu trữ** (schema v3): `ai_tasks`, `ai_thread_state`, `ai_runs` (nhật ký, giữ 30 ngày).
+6. **Lưu trữ** (schema v3): `ai_tasks`, `ai_thread_state`, `ai_runs` (nhật ký, giữ 30 ngày). Cài đặt hiển thị 100 dòng `ai_runs` mới nhất; nhật ký không lưu nội dung tin nhắn hay câu trả lời của AI.
 7. **Phân loại:**
    - AI gợi ý một trong 6 nhãn sẵn có.
    - Nếu bật "Tự gắn nhãn", độ tin cậy ≥0,75 và hội thoại chưa có nhãn do bạn đặt, app gắn nhãn vào `thread_labels`; thư mục chat theo nhãn dùng được ngay.
@@ -55,7 +59,7 @@ Người dùng muốn AI tự đọc các đoạn chat, phân loại hội tho�
    - Dùng chung sự đồng ý ở mục 1: `summarize_thread` kiểm tra `is_enabled` và `consent_host` trước khi gửi bất kỳ request nào. Hội thoại chưa bật thì GUI mở hộp thoại đồng ý, rồi worker tóm tắt sau khi đã lưu sự đồng ý.
    - Gửi tối đa 80 tin gần nhất, giữ các tin mới nhất trong 12.000 ký tự, cùng quy tắc "TÔI" và JSON như mục 2. Không gửi việc đang mở.
    - Kết quả là văn bản thuần (bỏ `<think>` và khung code, tối đa 4.000 ký tự). App chỉ hiển thị, không tạo việc, không gửi tin.
-   - Mỗi lần tóm tắt ghi một dòng `ai_runs` với `outcome = summary` và tính vào giới hạn lượt gọi mỗi giờ.
+   - Mỗi lần tóm tắt ghi một dòng `ai_runs` với `outcome = summary`, tính vào giới hạn lượt gọi mỗi giờ và trần token mỗi ngày.
    - "Lưu vào ghi chú nhóm" chỉ ghi khi người dùng bấm, thêm xuống cuối ghi chú hiện có.
 
 10. **Tab Công việc dạng Kanban, gom theo khách hàng** (schema v5):

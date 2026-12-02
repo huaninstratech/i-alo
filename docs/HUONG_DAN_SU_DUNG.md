@@ -79,7 +79,9 @@ Vì vậy mở app từ menu ứng dụng hay từ terminal ở bất kỳ thư 
 Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên sẽ tự chuyển key đó sang kho khoá. Nên đổi key sau khi chuyển, vì các bản sao cũ của tệp cấu hình vẫn còn key dạng chữ thường. Biến môi trường `CTDOZ_API_KEY` vẫn được ưu tiên hơn key trong kho khoá. Thiết kế: [ADR 0006](adr/0006-os-credential-storage.md).
 
 ### 2.6. AI tách công việc từ hội thoại
-1. Trong **Cài đặt → Tiện ích → Trợ lý AI (LLM)**, bật **AI tách công việc**. Có thể bật thêm **Tự gắn nhãn phân loại** và đặt giới hạn lượt gọi mỗi giờ.
+1. Trong **Cài đặt → Tiện ích → Trợ lý AI (LLM)**, bật **AI tách công việc**. Có thể bật thêm **Tự gắn nhãn phân loại**.
+   - **Giới hạn chi phí:** đặt **Tối đa lượt gọi AI mỗi giờ** (mặc định 30) và **Trần token mỗi ngày** (mặc định 2.000 nghìn token; 0 là không giới hạn). Chạm một trong hai giới hạn thì AI ngừng gọi cho tới giờ sau hoặc ngày hôm sau.
+   - **Nhật ký AI:** ngay bên dưới là số token đã dùng hôm nay, số lượt gọi trong giờ này và danh sách 100 lần chạy gần nhất (thời điểm, hội thoại, kết quả, số tin đã đọc, số token, model). Dòng lỗi có màu đỏ.
 2. Chuột phải một hội thoại → **Bật AI tách công việc**. Hộp thoại sẽ ghi rõ nội dung được gửi tới đâu. Có thể chọn phân tích ngay 30 tin gần nhất.
 3. Mở tab **Công việc** (biểu tượng ✓✓ trên thanh bên trái). Tab có hai phần, giống tab Tin nhắn:
    - **Thanh bên trái:** các nhóm việc kèm số liệu (cần làm, đang làm, quá hạn).
@@ -99,7 +101,7 @@ Nếu `app_settings.json` còn key từ bản cũ, lần mở app đầu tiên s
    - AI đọc tối đa 80 tin gần nhất (≤12.000 ký tự) và tóm theo các mục: Chủ đề chính, Đã thống nhất, Việc cần làm, Câu hỏi còn mở.
    - Hội thoại chưa bật AI sẽ hiện hộp thoại đồng ý trước; đồng ý xong app tóm tắt luôn.
    - Trong cửa sổ kết quả có **Sao chép**, **Tóm tắt lại**, và với nhóm thì **Lưu vào ghi chú nhóm** (thêm xuống cuối ghi chú, kèm ngày giờ).
-   - Mỗi lần tóm tắt tính một lượt trong giới hạn lượt gọi mỗi giờ.
+   - Mỗi lần tóm tắt tính một lượt trong giới hạn lượt gọi mỗi giờ và tính token vào trần mỗi ngày.
 
 AI chỉ đọc văn bản và tên người gửi của những hội thoại bạn đã bật; không đọc ảnh, tệp hay số điện thoại. Ứng dụng không bao giờ tự gửi tin nhắn. Tắt AI cho một hội thoại vẫn giữ lại các việc đã tìm được. Thiết kế: [ADR 0007](adr/0007-ai-tasks-from-conversations.md).
 
