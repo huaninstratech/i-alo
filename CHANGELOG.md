@@ -5,6 +5,8 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-02
+
 ### Added (Tính năng mới)
 - **Trần token AI mỗi ngày** (Cài đặt → Tiện ích → AI tách công việc):
   - Khi tổng token trong ngày chạm trần, AI ngừng tách việc và tóm tắt cho tới ngày hôm sau, hoặc tới khi bạn nâng trần. Không có yêu cầu nào được gửi đi trong lúc bị chặn.
