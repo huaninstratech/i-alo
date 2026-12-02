@@ -4461,11 +4461,13 @@ impl ZaloGuiApp {
                                                         ui.label(RichText::new("Tối đa lượt gọi AI mỗi giờ").color(pal.text_secondary).size(12.0));
                                                         ai_changed |= ui.add(egui::DragValue::new(&mut self.settings.ai_max_calls_per_hour).range(1..=300)).changed();
                                                     });
+                                                    ai_changed |= self.render_ai_daily_cap(ui, pal);
                                                     if ai_changed {
                                                         self.settings.save();
                                                         self.send_ai_config();
                                                     }
                                                     ui.label(RichText::new("Bật cho từng hội thoại: chuột phải hội thoại → «Bật AI tách công việc». Kết quả nằm ở mục Công việc trên thanh bên trái. Ứng dụng không bao giờ tự gửi tin nhắn.").color(pal.text_muted).size(11.0));
+                                                    self.render_ai_run_log(ui, pal);
                                                 });
                                         }
                                         SettingsTab::Cloud => self.render_cloud_settings(ui, pal),

@@ -901,6 +901,11 @@ pub enum GuiEvent {
     AiTasksLoaded(Vec<crate::ai_tasks::AiTaskRow>),
     /// AI tasks that just came due.
     AiTasksDue(Vec<crate::ai_tasks::AiTaskRow>),
+    /// Newest AI runs and the usage against the hourly and daily limits.
+    AiRunsLoaded {
+        runs: Vec<crate::ai_tasks::AiRunRow>,
+        usage: crate::ai_tasks::AiUsage,
+    },
     /// The AI suggests a label for a thread.
     AiLabelSuggested {
         thread_id: String,
@@ -1431,6 +1436,8 @@ pub(crate) struct AppSettings {
     ai_auto_label: bool,
     /// AI calls allowed per hour across all threads.
     ai_max_calls_per_hour: u32,
+    /// AI tokens allowed per local day across all threads; `0` means no cap.
+    ai_max_tokens_per_day: u64,
     /// Threads whose label the AI set; a manual label removes the thread from this list.
     ai_labeled_threads: Vec<String>,
     /// When the "Công việc" page was last opened (tasks created later count as new).
@@ -1519,6 +1526,7 @@ impl Default for AppSettings {
             ai_tasks_enabled: false,
             ai_auto_label: false,
             ai_max_calls_per_hour: 30,
+            ai_max_tokens_per_day: crate::ai_tasks::DEFAULT_MAX_TOKENS_PER_DAY,
             ai_labeled_threads: Vec::new(),
             ai_tasks_seen_at_ms: 0,
             info_drawer_open: false,
@@ -2016,6 +2024,13 @@ pub struct ZaloGuiApp {
     /// Open "tag khách hàng" dialog.
     ai_tag_draft: Option<tasks_panel::AiTagDraft>,
     ai_status_line: Option<String>,
+    /// Newest AI runs for the run log in Settings.
+    ai_runs: Vec<crate::ai_tasks::AiRunRow>,
+    /// Usage against the hourly call limit and the daily token cap, as last loaded.
+    ai_usage: crate::ai_tasks::AiUsage,
+    /// egui time of the last run-log request; `None` asks again on the next frame that
+    /// shows the log.
+    ai_runs_requested_at: Option<f64>,
     /// `ai_tasks_seen_at_ms` before the page was opened, for the "Mới" markers.
     ai_tasks_prev_seen_ms: i64,
     /// Editable copy of `cloud_config.json`.
@@ -2472,6 +2487,9 @@ impl ZaloGuiApp {
             ai_tasks_show_dismissed: false,
             ai_tag_draft: None,
             ai_status_line: None,
+            ai_runs: Vec::new(),
+            ai_usage: crate::ai_tasks::AiUsage::default(),
+            ai_runs_requested_at: None,
             ai_tasks_prev_seen_ms: 0,
             cloud_cfg: crate::cloud::config::CloudConfig::default(),
             cloud_secret_draft: String::new(),
@@ -5699,6 +5717,11 @@ impl ZaloGuiApp {
                 }
                 GuiEvent::AiTasksLoaded(rows) => {
                     self.ai_tasks = rows;
+                    self.ai_runs_requested_at = None;
+                }
+                GuiEvent::AiRunsLoaded { runs, usage } => {
+                    self.ai_runs = runs;
+                    self.ai_usage = usage;
                 }
                 GuiEvent::AiTasksDue(rows) => {
                     if let Some(first) = rows.first() {

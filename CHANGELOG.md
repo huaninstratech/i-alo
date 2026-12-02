@@ -5,6 +5,14 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Added (Tính năng mới)
+- **Trần token AI mỗi ngày** (Cài đặt → Tiện ích → AI tách công việc):
+  - Khi tổng token trong ngày chạm trần, AI ngừng tách việc và tóm tắt cho tới ngày hôm sau, hoặc tới khi bạn nâng trần. Không có yêu cầu nào được gửi đi trong lúc bị chặn.
+  - Mặc định 2.000.000 token mỗi ngày, áp dụng cả cho máy đã cài từ trước. Đặt 0 để bỏ trần.
+  - Token của lần AI trả lời nhưng không đọc được cũng được tính, gồm cả lần thử lại.
+  - Nhà cung cấp không báo số token thì app ước lượng từ độ dài nội dung gửi đi (2 ký tự ≈ 1 token).
+- **Nhật ký AI** ngay dưới các giới hạn: 100 lần chạy gần nhất trong 30 ngày, mỗi lần ghi thời điểm, hội thoại, kết quả, số tin đã đọc, số token và model. Phía trên có số token đã dùng hôm nay và số lượt gọi trong giờ này.
+
 ## [0.1.11] - 2026-12-01
 
 ### Changed (Thay đổi)

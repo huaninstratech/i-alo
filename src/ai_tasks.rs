@@ -58,6 +58,12 @@ pub const TASK_MAX_TOKENS: u32 = 8000;
 pub const SUMMARY_MAX_TOKENS: u32 = 4000;
 /// Recent messages analysed when the user opts in with "phân tích tin gần đây".
 pub const RECENT_ON_ENABLE: usize = 30;
+/// Daily token cap of a fresh install. In the settings `0` means no cap.
+pub const DEFAULT_MAX_TOKENS_PER_DAY: u64 = 2_000_000;
+/// Newest runs the run log in Settings shows.
+pub const RUN_LOG_LIMIT: usize = 100;
+/// Prompt characters counted as one token when the provider reported no usage for a run.
+pub const CHARS_PER_ESTIMATED_TOKEN: u64 = 2;
 
 const MAX_TASKS_PER_RUN: usize = 10;
 const MAX_COMPLETIONS_PER_RUN: usize = 20;
@@ -92,6 +98,8 @@ pub struct AiRuntimeConfig {
     pub base_url: String,
     pub model: String,
     pub max_calls_per_hour: u32,
+    /// Tokens all threads together may use per local calendar day; `0` means no cap.
+    pub max_tokens_per_day: u64,
     /// Display name of the signed-in account, used to spot `@mentions` of the user.
     pub self_name: String,
 }
@@ -822,6 +830,190 @@ pub fn runs_since(conn: &Connection, since_ms: i64) -> Result<i64> {
     )?)
 }
 
+/// Start of the local calendar day that contains `now_ms`, in Unix milliseconds.
+///
+/// Falls back to 24 hours before `now_ms` when that local midnight does not exist (a
+/// daylight-saving gap).
+pub fn local_day_start_ms(now_ms: i64) -> i64 {
+    local_dt(now_ms)
+        .and_then(|d| d.date_naive().and_hms_opt(0, 0, 0))
+        .and_then(|midnight| midnight.and_local_timezone(chrono::Local).earliest())
+        .map(|d| d.timestamp_millis())
+        .unwrap_or(now_ms - 86_400_000)
+}
+
+/// Tokens one run counts toward the daily cap, and whether that number is an estimate.
+///
+/// The count is what the provider reported. When it reported neither side, the prompt length
+/// stands in at [`CHARS_PER_ESTIMATED_TOKEN`] characters per token, so the cap still works
+/// with a provider that sends no usage. Runs that got no answer are stored with
+/// `prompt_chars = 0` and count nothing.
+pub fn counted_tokens(
+    prompt_tokens: Option<u64>,
+    completion_tokens: Option<u64>,
+    prompt_chars: u64,
+) -> (u64, bool) {
+    match (prompt_tokens, completion_tokens) {
+        (None, None) => (prompt_chars / CHARS_PER_ESTIMATED_TOKEN, prompt_chars > 0),
+        (p, c) => (p.unwrap_or(0) + c.unwrap_or(0), false),
+    }
+}
+
+/// Tokens counted since `since_ms` (daily cap); each run counts as in [`counted_tokens`].
+///
+/// # Errors
+/// Returns an error when the query fails.
+pub fn tokens_since(conn: &Connection, since_ms: i64) -> Result<u64> {
+    let mut stmt = conn.prepare(
+        "SELECT prompt_tokens, completion_tokens, prompt_chars FROM ai_runs
+         WHERE started_at_ms >= ?1",
+    )?;
+    let rows = stmt.query_map(params![since_ms], |r| {
+        Ok((
+            r.get::<_, Option<i64>>(0)?,
+            r.get::<_, Option<i64>>(1)?,
+            r.get::<_, i64>(2)?,
+        ))
+    })?;
+    let mut total = 0u64;
+    for row in rows {
+        let (prompt, completion, chars) = row?;
+        total += counted_tokens(as_count(prompt), as_count(completion), chars.max(0) as u64).0;
+    }
+    Ok(total)
+}
+
+fn as_count(value: Option<i64>) -> Option<u64> {
+    value.map(|v| v.max(0) as u64)
+}
+
+/// `1234567` as `1.234.567` (Vietnamese digit grouping).
+pub fn group_digits(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push('.');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Vietnamese reason when the daily token cap is used up; `None` when a call may start.
+///
+/// The cap is checked before a call starts, so a day's total can pass it by the tokens of
+/// the calls that were still allowed to start.
+///
+/// # Errors
+/// Returns an error when the query fails.
+pub fn daily_cap_block(
+    conn: &Connection,
+    max_tokens_per_day: u64,
+    now_ms: i64,
+) -> Result<Option<String>> {
+    if max_tokens_per_day == 0 {
+        return Ok(None);
+    }
+    let used = tokens_since(conn, local_day_start_ms(now_ms))?;
+    if used < max_tokens_per_day {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "AI đã dùng {} token hôm nay, chạm trần {} token mỗi ngày. AI chạy lại vào ngày mai, hoặc khi bạn nâng trần trong Cài đặt → Tiện ích.",
+        group_digits(used),
+        group_digits(max_tokens_per_day)
+    )))
+}
+
+/// AI usage against the hourly call limit and the daily token cap, for Settings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AiUsage {
+    pub calls_last_hour: i64,
+    pub tokens_today: u64,
+}
+
+/// Current usage against both limits.
+///
+/// # Errors
+/// Returns an error when a query fails.
+pub fn usage_snapshot(conn: &Connection, now_ms: i64) -> Result<AiUsage> {
+    Ok(AiUsage {
+        calls_last_hour: runs_since(conn, now_ms - 3_600_000)?,
+        tokens_today: tokens_since(conn, local_day_start_ms(now_ms))?,
+    })
+}
+
+/// One `ai_runs` row for the run log in Settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiRunRow {
+    pub started_at_ms: i64,
+    pub thread_id: String,
+    /// Name stored in `threads`; empty when the conversation is not stored.
+    pub thread_name: String,
+    pub host: String,
+    pub model: String,
+    /// Messages the run read.
+    pub msg_count: i64,
+    /// `ok`, `summary`, `invalid`, `error` or `summary_error`.
+    pub outcome: String,
+    pub new_tasks: i64,
+    /// Tokens the run counts toward the daily cap, as in [`counted_tokens`].
+    pub tokens: u64,
+    /// `tokens` is an estimate because the provider reported no usage.
+    pub is_token_estimate: bool,
+}
+
+/// Newest `limit` runs, newest first. `ai_runs` keeps 30 days.
+///
+/// # Errors
+/// Returns an error when the query fails.
+pub fn recent_runs(conn: &Connection, limit: usize) -> Result<Vec<AiRunRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT r.started_at_ms, r.thread_id, COALESCE(th.name, ''), r.host, r.model,
+                r.msg_count, r.outcome, r.new_tasks, r.prompt_tokens, r.completion_tokens,
+                r.prompt_chars
+         FROM ai_runs r LEFT JOIN threads th ON th.thread_id = r.thread_id
+         ORDER BY r.started_at_ms DESC, r.rowid DESC LIMIT ?1",
+    )?;
+    let rows = stmt.query_map(params![limit as i64], |r| {
+        let (tokens, is_token_estimate) = counted_tokens(
+            as_count(r.get(8)?),
+            as_count(r.get(9)?),
+            r.get::<_, i64>(10)?.max(0) as u64,
+        );
+        Ok(AiRunRow {
+            started_at_ms: r.get(0)?,
+            thread_id: r.get(1)?,
+            thread_name: r.get(2)?,
+            host: r.get(3)?,
+            model: r.get(4)?,
+            msg_count: r.get(5)?,
+            outcome: r.get(6)?,
+            new_tasks: r.get(7)?,
+            tokens,
+            is_token_estimate,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Whether an `ai_runs.outcome` value is a failed run.
+pub fn is_failed_outcome(outcome: &str) -> bool {
+    !matches!(outcome, "ok" | "summary")
+}
+
+/// Vietnamese label of an `ai_runs.outcome` value.
+pub fn run_outcome_label(outcome: &str) -> &'static str {
+    match outcome {
+        "ok" => "Tách việc",
+        "summary" => "Tóm tắt",
+        "invalid" => "AI trả lời không đọc được",
+        "summary_error" => "Tóm tắt lỗi",
+        _ => "Gọi AI lỗi",
+    }
+}
+
 fn random_id(prefix: &str) -> Result<String> {
     let mut buf = [0u8; 8];
     getrandom::fill(&mut buf).map_err(|e| anyhow!("CSPRNG failed: {e}"))?;
@@ -999,8 +1191,21 @@ fn insert_run(
     Ok(())
 }
 
+/// Size and reported token usage of one run, stored in its `ai_runs` row.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunUsage {
+    pub msg_count: usize,
+    /// Leave `0` when no answer came back, so the run counts no estimated tokens.
+    pub prompt_chars: usize,
+    pub prompt_tokens: Option<u64>,
+    pub completion_tokens: Option<u64>,
+}
+
 /// Record a failed run: back off, and after repeated unreadable answers skip the batch so one
 /// odd message cannot block the thread forever.
+///
+/// `usage` keeps the tokens an unreadable answer still cost, so they count toward the daily
+/// cap.
 ///
 /// # Errors
 /// Returns an error when the database write fails.
@@ -1014,6 +1219,7 @@ pub fn record_failure(
     is_parse_error: bool,
     retry_after_ms: Option<i64>,
     batch_end: Option<(i64, String)>,
+    usage: RunUsage,
     now_ms: i64,
 ) -> Result<()> {
     let fails: i64 = conn
@@ -1045,9 +1251,9 @@ pub fn record_failure(
         thread_id,
         host,
         model,
-        0,
-        0,
-        (None, None),
+        usage.msg_count,
+        usage.prompt_chars,
+        (usage.prompt_tokens, usage.completion_tokens),
         if is_parse_error { "invalid" } else { "error" },
         0,
         now_ms,
@@ -1458,6 +1664,9 @@ fn prepare_runs(
             )),
         ));
     }
+    if let Some(reason) = daily_cap_block(conn, cfg.max_tokens_per_day, now_ms)? {
+        return Ok((Vec::new(), Some(reason)));
+    }
     let mut due: Vec<(bool, ThreadState)> = Vec::new();
     for st in load_thread_states(conn)? {
         if !st.is_enabled || st.consent_host != host {
@@ -1512,12 +1721,28 @@ fn prepare_runs(
     Ok((runs, None))
 }
 
+/// Prompt and completion tokens as the provider reported them.
+type Tokens = (Option<u64>, Option<u64>);
+
+/// Sum two usage reports; a side stays `None` only when neither call reported it.
+fn add_tokens(a: Tokens, b: Tokens) -> Tokens {
+    let add = |x: Option<u64>, y: Option<u64>| match (x, y) {
+        (None, None) => None,
+        (x, y) => Some(x.unwrap_or(0) + y.unwrap_or(0)),
+    };
+    (add(a.0, b.0), add(a.1, b.1))
+}
+
+/// Ask for the tasks of one batch, with one corrective retry after an unreadable answer.
+///
+/// Both outcomes carry the tokens of every call that got an answer. The error also says
+/// whether the model answered but the answer could not be used.
 async fn ask_model(
     ep: &LlmEndpoint,
     prompt: &BuiltPrompt,
     session_id: &str,
     now_ms: i64,
-) -> Result<(AiOutput, Option<u64>, Option<u64>), (LlmError, bool)> {
+) -> Result<(AiOutput, Tokens), (LlmError, bool, Tokens)> {
     let opts = |json_mode: bool| ChatOpts {
         json_mode,
         max_tokens: Some(TASK_MAX_TOKENS),
@@ -1534,9 +1759,10 @@ async fn ask_model(
         }
         other => other,
     }
-    .map_err(|e| (e, false))?;
+    .map_err(|e| (e, false, (None, None)))?;
+    let mut tokens: Tokens = (reply.prompt_tokens, reply.completion_tokens);
     let parse_error = match parse_and_validate(&reply.content, &prompt.refs, now_ms) {
-        Ok(out) => return Ok((out, reply.prompt_tokens, reply.completion_tokens)),
+        Ok(out) => return Ok((out, tokens)),
         Err(e) => e,
     };
     msgs.push(ChatMsg::assistant(reply.content.clone()));
@@ -1545,17 +1771,18 @@ async fn ask_model(
     )));
     reply = crate::llm::chat(ep, &msgs, opts(json_mode))
         .await
-        .map_err(|e| (e, false))?;
+        .map_err(|e| (e, false, tokens))?;
+    tokens = add_tokens(tokens, (reply.prompt_tokens, reply.completion_tokens));
     let ran_out = reply.ran_out_of_tokens();
     parse_and_validate(&reply.content, &prompt.refs, now_ms)
-        .map(|out| (out, reply.prompt_tokens, reply.completion_tokens))
+        .map(|out| (out, tokens))
         .map_err(|_| {
             let reason = if ran_out {
                 "AI dùng hết giới hạn token khi đang suy luận"
             } else {
                 "không đọc được JSON"
             };
-            (LlmError::InvalidResponse(reason), true)
+            (LlmError::InvalidResponse(reason), true, tokens)
         })
 }
 
@@ -1699,6 +1926,7 @@ pub async fn summarize_thread(
     let host = crate::llm::endpoint_host(&ep);
     let (db, tid, host_c) = (db_path.clone(), thread_id.clone(), host.clone());
     let max_calls = cfg.max_calls_per_hour;
+    let max_tokens_per_day = cfg.max_tokens_per_day;
     let prepared = blocking(move || {
         let store = crate::store::MessageStore::open(&db)?;
         let conn = store.connection();
@@ -1716,6 +1944,9 @@ pub async fn summarize_thread(
         }
         if runs_since(conn, now_ms - 3_600_000)? >= i64::from(max_calls.max(1)) {
             return Ok(Err(format!("AI đã dùng hết {max_calls} lượt gọi trong giờ này")));
+        }
+        if let Some(reason) = daily_cap_block(conn, max_tokens_per_day, now_ms)? {
+            return Ok(Err(reason));
         }
         let msgs = newest_within_budget(recent_messages(conn, &tid, SUMMARY_MESSAGES)?);
         let (name, is_group) = thread_info(conn, &tid)?;
@@ -1743,17 +1974,15 @@ pub async fn summarize_thread(
         opts,
     )
     .await;
-    let (outcome, tokens) = match &result {
-        Ok(r) => ("summary", (r.prompt_tokens, r.completion_tokens)),
-        Err(_) => ("summary_error", (None, None)),
+    let (outcome, tokens, chars) = match &result {
+        Ok(r) => (
+            "summary",
+            (r.prompt_tokens, r.completion_tokens),
+            payload.chars().count(),
+        ),
+        Err(_) => ("summary_error", (None, None), 0),
     };
-    let (db, tid, model, msg_count, chars) = (
-        db_path,
-        thread_id,
-        ep.model.clone(),
-        msgs.len(),
-        payload.chars().count(),
-    );
+    let (db, tid, model, msg_count) = (db_path, thread_id, ep.model.clone(), msgs.len());
     if let Err(e) = blocking(move || {
         let store = crate::store::MessageStore::open(&db)?;
         insert_run(
@@ -1835,11 +2064,11 @@ pub async fn run_tick(
             host.clone(),
             ep.model.clone(),
         );
+        let msg_count = run.input.new_messages.len();
+        let prompt_chars = prompt.user.chars().count();
         match answer {
-            Ok((output, prompt_tokens, completion_tokens)) => {
+            Ok((output, (prompt_tokens, completion_tokens))) => {
                 let label = output.thread_label.clone();
-                let msg_count = run.input.new_messages.len();
-                let prompt_chars = prompt.user.chars().count();
                 let batch_end = run.batch_end.clone();
                 let self_name = cfg.self_name.clone();
                 let committed = blocking(move || {
@@ -1874,7 +2103,7 @@ pub async fn run_tick(
                     Err(e) => crate::logger::log_error("ai_tasks.commit_run", &e.to_string()),
                 }
             }
-            Err((err, is_parse)) => {
+            Err((err, is_parse, (prompt_tokens, completion_tokens))) => {
                 let retry_after_ms = match err {
                     LlmError::RateLimit {
                         retry_after_secs: Some(s),
@@ -1884,6 +2113,13 @@ pub async fn run_tick(
                 let text = err.to_string();
                 let batch_end = Some(run.batch_end.clone());
                 let text_c = text.clone();
+                let has_answer = prompt_tokens.is_some() || completion_tokens.is_some() || is_parse;
+                let usage = RunUsage {
+                    msg_count,
+                    prompt_chars: if has_answer { prompt_chars } else { 0 },
+                    prompt_tokens,
+                    completion_tokens,
+                };
                 if let Err(e) = blocking(move || {
                     let store = crate::store::MessageStore::open(&db)?;
                     record_failure(
@@ -1895,6 +2131,7 @@ pub async fn run_tick(
                         is_parse,
                         retry_after_ms,
                         batch_end,
+                        usage,
                         now_ms,
                     )
                 })
