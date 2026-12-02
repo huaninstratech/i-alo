@@ -13,6 +13,13 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
   - Nhà cung cấp không báo số token thì app ước lượng từ độ dài nội dung gửi đi (2 ký tự ≈ 1 token).
 - **Nhật ký AI** ngay dưới các giới hạn: 100 lần chạy gần nhất trong 30 ngày, mỗi lần ghi thời điểm, hội thoại, kết quả, số tin đã đọc, số token và model. Phía trên có số token đã dùng hôm nay và số lượt gọi trong giờ này.
 
+### Fixed (Sửa lỗi)
+- **Cập nhật trong ứng dụng xong, app đóng rồi không tự mở lại** (có từ bản 0.1.7):
+  - Nguyên nhân: bản mới được gọi lên khi bản cũ còn giữ khoá "mỗi thư mục dữ liệu một cửa sổ", nên bản mới coi mình là lần mở thứ hai và thoát; rồi bản cũ cũng đóng.
+  - Nay bản mới chờ bản cũ thoát (tối đa 30 giây) rồi tiếp quản và mở cửa sổ như thường.
+  - Trên Windows, bản 0.1.12 tự nhận ra mình vừa được bản cũ cập nhật, nên lần cập nhật từ 0.1.7–0.1.11 lên 0.1.12 đã tự mở lại.
+  - Trên Linux (AppImage), lần cập nhật đầu tiên lên 0.1.12 vẫn phải mở lại bằng tay; từ lần sau app tự mở lại.
+
 ## [0.1.11] - 2026-12-01
 
 ### Changed (Thay đổi)

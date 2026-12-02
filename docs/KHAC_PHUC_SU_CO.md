@@ -83,3 +83,11 @@ Kiểm tra ba điểm:
 1. Thư mục làm việc có quyền ghi không (mục 3.3).
 2. Có đang chạy từ thư mục khác so với lần đăng nhập không.
 3. Có dính lỗi [#21](https://github.com/ctdoteam1110/ctdozlite/issues/21) không — xem mục 3.1.
+
+### 3.5. Cập nhật trong ứng dụng xong, app không tự mở lại
+
+Gặp ở các bản 0.1.7–0.1.11: tệp chạy đã được thay bằng bản mới, nhưng cửa sổ đóng rồi không quay lại. Dữ liệu và phiên đăng nhập không bị ảnh hưởng.
+
+- Mở lại app bằng biểu tượng như thường; app chạy bản mới ngay.
+- Từ bản 0.1.12, bản mới chờ bản cũ thoát rồi tự mở. Trên Linux (AppImage), lần cập nhật đầu tiên lên 0.1.12 vẫn cần mở lại bằng tay.
+- Nếu sau 30 giây vẫn không thấy cửa sổ: bản cũ chưa thoát hẳn. Thoát app từ khay hệ thống rồi mở lại.

@@ -9,6 +9,10 @@
 //! `ERROR_SHARING_VIOLATION` while the first holds it. The show request is an auto-reset named
 //! event (`Local\i-alo-show-<hash>`) created by the primary. On other targets this module
 //! is a no-op and every launch runs.
+//!
+//! One launch must not defer to the running GUI: the process the in-place updater starts
+//! while the updating build is still closing. It waits for that build to exit and takes over
+//! ([`take_over_after_update`]); otherwise both would exit and the app would not come back.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -302,6 +306,102 @@ pub fn notify_running(dir: &Path) -> std::io::Result<()> {
 #[cfg(not(any(unix, windows)))]
 pub fn notify_running(_dir: &Path) -> std::io::Result<()> {
     Ok(())
+}
+
+/// Environment variable the in-place updater sets on the process it starts. That process
+/// then waits for the updating build to exit and takes over the data folder, instead of
+/// deferring to it like a second launch.
+pub const RELAUNCH_ENV: &str = "I_ALO_RELAUNCH_AFTER_UPDATE";
+
+/// Longest wait for the updating build to exit before its relaunch gives up.
+pub const RELAUNCH_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Pause between two attempts of [`acquire_after_exit`].
+const RELAUNCH_POLL: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// Read and clear [`RELAUNCH_ENV`], so processes started later do not inherit it.
+///
+/// Call it once at startup, before other threads exist.
+pub fn take_relaunch_flag() -> bool {
+    let is_set = std::env::var_os(RELAUNCH_ENV).is_some_and(|value| !value.is_empty());
+    if is_set {
+        std::env::remove_var(RELAUNCH_ENV);
+    }
+    is_set
+}
+
+/// Whether a build of this app still runs from the `.exe.old` file next to `exe`.
+///
+/// The in-place updater on Windows renames the running executable to `<name>.exe.old` and
+/// starts the new one. Windows refuses to delete an executable that is running, so a failed
+/// delete means the updating build has not exited yet. Builds before [`RELAUNCH_ENV`] existed
+/// are recognised this way. A leftover file that nobody runs is deleted here.
+#[cfg(windows)]
+pub fn old_build_still_running(exe: &Path) -> bool {
+    let old = exe.with_extension("exe.old");
+    old.exists() && std::fs::remove_file(&old).is_err() && old.exists()
+}
+
+/// Always `false`: only Windows keeps a running executable from being deleted.
+#[cfg(not(windows))]
+pub fn old_build_still_running(_exe: &Path) -> bool {
+    false
+}
+
+/// [`acquire`] for the process the in-place updater starts. While another GUI holds `dir`
+/// and `is_exiting` says the updating build has not exited, it tries again until `wait` runs
+/// out.
+///
+/// `is_exiting` is sampled before each attempt. A lock that is still held after the build was
+/// seen gone belongs to a different instance, and the caller defers to it.
+///
+/// # Errors
+/// Returns the error of [`acquire`].
+pub fn acquire_after_exit(
+    dir: &Path,
+    wait: std::time::Duration,
+    is_exiting: impl Fn() -> bool,
+) -> std::io::Result<Acquired> {
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        let was_exiting = is_exiting();
+        if let Acquired::Primary(guard) = acquire(dir)? {
+            return Ok(Acquired::Primary(guard));
+        }
+        if !was_exiting || std::time::Instant::now() >= deadline {
+            return Ok(Acquired::AlreadyRunning);
+        }
+        std::thread::sleep(RELAUNCH_POLL);
+    }
+}
+
+/// The instance guard for the process the in-place updater started, once the updating build
+/// has exited.
+///
+/// `has_relaunch_flag` is the result of [`take_relaunch_flag`]. Returns `None` for an ordinary
+/// second launch, and when the updating build is still running after [`RELAUNCH_WAIT`]; the
+/// caller then asks the running window to show itself, as before.
+pub fn take_over_after_update(dir: &Path, has_relaunch_flag: bool) -> Option<InstanceGuard> {
+    let exe = std::env::current_exe().ok();
+    let is_old_running = || exe.as_deref().is_some_and(old_build_still_running);
+    if !has_relaunch_flag && !is_old_running() {
+        return None;
+    }
+    let is_exiting = || {
+        if cfg!(windows) {
+            is_old_running()
+        } else {
+            true
+        }
+    };
+    match acquire_after_exit(dir, RELAUNCH_WAIT, is_exiting) {
+        Ok(Acquired::Primary(guard)) => Some(guard),
+        Ok(Acquired::AlreadyRunning) => None,
+        Err(err) => {
+            crate::logger::log_error("single_instance::take_over_after_update", &err.to_string());
+            None
+        }
+    }
 }
 
 impl InstanceGuard {
