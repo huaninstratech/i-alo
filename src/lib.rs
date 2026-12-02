@@ -12,6 +12,8 @@ pub mod endpoints;
 pub mod feed;
 /// Gateway mode: one machine keeps the Zalo session, paired devices relay through it (ADR 0004).
 pub mod gateway;
+/// Scan of the private network for gateways waiting to be paired (ADR 0004).
+pub mod gateway_discovery;
 pub mod gui;
 pub mod history_sync;
 pub mod logger;

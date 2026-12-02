@@ -308,9 +308,9 @@ pub fn notify_running(_dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Environment variable the in-place updater sets on the process it starts. That process
-/// then waits for the updating build to exit and takes over the data folder, instead of
-/// deferring to it like a second launch.
+/// Environment variable this app sets on the process it starts to replace itself: after an
+/// in-place update, or to restart on purpose. That process then waits for this one to exit
+/// and takes over the data folder, instead of deferring to it like a second launch.
 pub const RELAUNCH_ENV: &str = "I_ALO_RELAUNCH_AFTER_UPDATE";
 
 /// Longest wait for the updating build to exit before its relaunch gives up.
@@ -387,13 +387,7 @@ pub fn take_over_after_update(dir: &Path, has_relaunch_flag: bool) -> Option<Ins
     if !has_relaunch_flag && !is_old_running() {
         return None;
     }
-    let is_exiting = || {
-        if cfg!(windows) {
-            is_old_running()
-        } else {
-            true
-        }
-    };
+    let is_exiting = || has_relaunch_flag || is_old_running();
     match acquire_after_exit(dir, RELAUNCH_WAIT, is_exiting) {
         Ok(Acquired::Primary(guard)) => Some(guard),
         Ok(Acquired::AlreadyRunning) => None,

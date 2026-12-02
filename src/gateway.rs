@@ -52,6 +52,9 @@ pub const PAIRING_MAX_ATTEMPTS: u32 = 5;
 /// Largest request body a device may relay (attachments included).
 pub const MAX_RELAY_BODY: usize = 64 * 1024 * 1024;
 
+/// `app` value of [`DiscoverInfo`]; a scan ignores answers without it.
+pub const DISCOVER_APP: &str = "i-alo";
+
 const MAX_PAIR_BODY: usize = 4 * 1024;
 const MAX_CLIENT_FRAME: usize = 1024 * 1024;
 const RELAY_HOST_SUFFIXES: &[&str] = &["zalo.me", "zaloapp.com", "zdn.vn", "zadn.vn"];
@@ -214,6 +217,47 @@ pub fn redeem_pairing_code(dir: &Path, code: &str, now: i64) -> Result<bool> {
     Ok(false)
 }
 
+/// Whether a pairing code is waiting in `dir`: not expired and with attempts left.
+pub fn is_pairing_open(dir: &Path, now: i64) -> bool {
+    std::fs::read_to_string(dir.join(PAIRING_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str::<PairingTicket>(&text).ok())
+        .is_some_and(|t| now <= t.expires_at && t.failed_attempts < PAIRING_MAX_ATTEMPTS)
+}
+
+/// What a gateway tells any caller on its private network through `GET /v1/discover`, so a
+/// second machine can find it by scanning instead of typing an address.
+///
+/// It carries no account data. The machine name is what the network already shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiscoverInfo {
+    pub app: String,
+    /// Name of the gateway machine.
+    pub name: String,
+    /// Whether a pairing code is waiting, so the device can be paired now.
+    pub pairing: bool,
+}
+
+/// This machine's name for pairing and discovery, without control characters.
+pub fn machine_name() -> String {
+    let raw = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let clean: String = raw.chars().filter(|c| !c.is_control()).take(64).collect();
+    if clean.trim().is_empty() {
+        "Máy tính".to_string()
+    } else {
+        clean.trim().to_string()
+    }
+}
+
+static LISTENING: std::sync::Mutex<Vec<SocketAddr>> = std::sync::Mutex::new(Vec::new());
+
+/// Addresses this process serves the gateway on.
+pub fn listening_addrs() -> Vec<SocketAddr> {
+    LISTENING.lock().map(|l| l.clone()).unwrap_or_default()
+}
+
 /// A device allowed to use the gateway.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PairedDevice {
@@ -322,13 +366,36 @@ pub async fn run_gateway_server(
     listen: SocketAddr,
     data_dir: PathBuf,
 ) -> Result<()> {
+    let listener = bind_gateway(&session, listen).await?;
+    serve_gateway(listener, session, data_dir).await
+}
+
+/// Bind `listen` for the gateway; [`serve_gateway`] then serves the returned listener.
+///
+/// # Errors
+/// Returns an error when `listen` is not a private address (see
+/// [`is_allowed_listen_addr`]), when this machine is itself a gateway client, when this
+/// process already listens there, or when the port cannot be bound.
+pub async fn bind_gateway(
+    session: &Arc<Mutex<Session>>,
+    listen: SocketAddr,
+) -> Result<TcpListener> {
     if !is_allowed_listen_addr(&listen) {
         bail!("Máy đại diện chỉ được lắng nghe trên IP nội bộ hoặc tailnet (không dùng {listen})");
+    }
+    if session.lock().await.remote.is_some() {
+        bail!("Máy này đang là client của một máy đại diện khác");
+    }
+    if listening_addrs().contains(&listen) {
+        bail!("Máy đại diện đã lắng nghe tại {listen}");
     }
     let listener = TcpListener::bind(listen)
         .await
         .with_context(|| format!("Không mở được cổng máy đại diện {listen}"))?;
-    serve_gateway(listener, session, data_dir).await
+    if let Ok(mut addrs) = LISTENING.lock() {
+        addrs.push(listen);
+    }
+    Ok(listener)
 }
 
 /// Serve paired devices on an already bound listener.
@@ -412,6 +479,17 @@ async fn handle(state: Arc<GatewayState>, req: Request<Incoming>) -> Response<Fu
     let route = (req.method().clone(), req.uri().path().to_string());
     if route.0 == Method::POST && route.1 == "/v1/pair" {
         return handle_pair(&state, req).await;
+    }
+    if route.0 == Method::GET && route.1 == "/v1/discover" {
+        let info = DiscoverInfo {
+            app: DISCOVER_APP.to_string(),
+            name: machine_name(),
+            pairing: is_pairing_open(&state.data_dir, unix_now()),
+        };
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(info).unwrap_or(Value::Null),
+        );
     }
     let Some(device) = authorize(&state, &req) else {
         return error_response(

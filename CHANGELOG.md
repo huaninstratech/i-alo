@@ -5,6 +5,13 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+### Added (Tính năng mới)
+- **Dùng một tài khoản trên nhiều máy không cần dòng lệnh** (chi tiết: `docs/MAY_DAI_DIEN.md`):
+  - **Máy đang đăng nhập:** Cài đặt → Tài khoản → **Dùng tài khoản này trên máy khác**: bật máy đại diện trên một địa chỉ mạng riêng, tạo mã ghép đôi, xem và thu hồi thiết bị.
+  - **Máy thứ 2:** ở màn hình đăng nhập có thẻ **Dùng tài khoản đã đăng nhập ở máy khác**: bấm **Quét mạng** để tìm máy đại diện, chọn máy, nhập mã, rồi app tự mở lại.
+  - Quét mạng chỉ dò địa chỉ mạng riêng (LAN và Tailscale/Headscale). Không thấy máy thì vẫn nhập địa chỉ bằng tay được.
+  - Máy đại diện trả lời bước quét bằng tên máy và trạng thái "đang chờ ghép đôi", không kèm thông tin tài khoản.
+
 ## [0.1.12] - 2026-12-02
 
 ### Added (Tính năng mới)
