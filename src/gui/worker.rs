@@ -6601,6 +6601,7 @@ async fn apply_github_release_update(
                             let args: Vec<String> = std::env::args().skip(1).collect();
                             if std::process::Command::new(&exe_path)
                                 .args(&args)
+                                .env(crate::single_instance::RELAUNCH_ENV, "1")
                                 .spawn()
                                 .is_ok()
                             {
@@ -6623,6 +6624,7 @@ async fn apply_github_release_update(
                     |installed_path| {
                         std::process::Command::new(installed_path)
                             .args(&args)
+                            .env(crate::single_instance::RELAUNCH_ENV, "1")
                             .spawn()
                             .map(|_| ())
                             .map_err(|e| e.to_string())

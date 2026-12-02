@@ -224,6 +224,7 @@ fn main() -> Result<()> {
         phone: args.iter().any(|a| a.starts_with("--phone")),
     }
     .launches_gui();
+    let has_relaunch_flag = single_instance::take_relaunch_flag();
     // Held until exit; the kernel releases the lock when this process ends.
     let mut instance_guard = None;
     // `--logout` also probes the lock, even in a headless mode, so it never deletes the
@@ -242,12 +243,19 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             Ok(single_instance::Acquired::AlreadyRunning) => {
-                // This process exits right away, so the in-memory log would lose it.
-                match single_instance::notify_running(here) {
-                    Ok(()) => println!("ℹ️ i-alo đang chạy, đã mở lại cửa sổ hiện có."),
-                    Err(err) => eprintln!("i-alo: không gọi được cửa sổ đang chạy: {err}"),
+                match single_instance::take_over_after_update(here, has_relaunch_flag) {
+                    Some(guard) => instance_guard = Some(guard),
+                    None => {
+                        // This process exits right away, so the in-memory log would lose it.
+                        match single_instance::notify_running(here) {
+                            Ok(()) => println!("ℹ️ i-alo đang chạy, đã mở lại cửa sổ hiện có."),
+                            Err(err) => {
+                                eprintln!("i-alo: không gọi được cửa sổ đang chạy: {err}")
+                            }
+                        }
+                        return Ok(());
+                    }
                 }
-                return Ok(());
             }
             // Fail open: a broken lock file must not keep the app from starting.
             Err(err) => logger::log_error("main::single_instance", &err.to_string()),
