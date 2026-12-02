@@ -9,8 +9,10 @@ use crate::gateway_discovery::FoundGateway;
 /// UI state of both cards.
 #[derive(Default)]
 pub(crate) struct GatewayUi {
-    /// Whether the state was asked from the worker.
-    is_requested: bool,
+    /// egui time of the last state request; the card reloads while it is on screen.
+    requested_at: Option<f64>,
+    /// egui time the pairing code was put on screen.
+    pair_code_shown_at: f64,
     /// `ip:port` this process serves the gateway on.
     listening: Vec<String>,
     /// Private addresses of this machine.
@@ -31,6 +33,12 @@ pub(crate) struct GatewayUi {
     is_joining: bool,
     join_error: Option<String>,
 }
+
+/// Seconds between state reloads while the gateway card is on screen.
+const STATE_REFRESH_SECS: f64 = 3.0;
+/// Seconds a new pairing code is kept whatever a state report says: a report that was
+/// already on its way when the code was created still says "no code waiting".
+const CODE_SETTLE_SECS: f64 = 2.0;
 
 fn send_cmd(cmd: WorkerCmd) {
     if let Some(tx) = WORKER_TX.get() {
@@ -70,11 +78,20 @@ impl ZaloGuiApp {
         }
     }
 
-    fn request_gateway_state_once(&mut self) {
-        if !self.gateway_ui.is_requested {
-            self.gateway_ui.is_requested = true;
+    /// Ask the worker for the gateway state now and then every [`STATE_REFRESH_SECS`]
+    /// while the card is drawn, so a device that pairs shows up without reopening Settings.
+    fn refresh_gateway_state(&mut self, ui: &egui::Ui) {
+        let now_s = ui.input(|i| i.time);
+        let is_fresh = matches!(
+            self.gateway_ui.requested_at,
+            Some(at) if now_s - at <= STATE_REFRESH_SECS
+        );
+        if !is_fresh {
+            self.gateway_ui.requested_at = Some(now_s);
             send_cmd(WorkerCmd::GatewayLoadState);
         }
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(STATE_REFRESH_SECS));
     }
 
     pub(super) fn on_gateway_state(
@@ -83,8 +100,19 @@ impl ZaloGuiApp {
         local_addrs: Vec<String>,
         devices: Vec<PairedDevice>,
         client_url: Option<String>,
+        is_pairing_open: bool,
+        now_s: f64,
     ) {
         let g = &mut self.gateway_ui;
+        let is_code_settled = now_s - g.pair_code_shown_at > CODE_SETTLE_SECS;
+        if g.pair_code.is_some() && !is_pairing_open && is_code_settled {
+            g.pair_code = None;
+            g.notice = Some(if devices.len() > g.devices.len() {
+                "Đã ghép đôi một thiết bị mới.".to_string()
+            } else {
+                "Mã ghép đôi đã hết hiệu lực. Tạo mã mới nếu cần.".to_string()
+            });
+        }
         if g.pick_addr.is_empty() || !local_addrs.contains(&g.pick_addr) {
             let saved = self.settings.gateway_listen_ip.trim().to_string();
             g.pick_addr = if local_addrs.contains(&saved) {
@@ -99,8 +127,9 @@ impl ZaloGuiApp {
         g.client_url = client_url;
     }
 
-    pub(super) fn on_gateway_pair_code(&mut self, code: String, expires_at: i64) {
+    pub(super) fn on_gateway_pair_code(&mut self, code: String, expires_at: i64, now_s: f64) {
         self.gateway_ui.pair_code = Some((code, expires_at));
+        self.gateway_ui.pair_code_shown_at = now_s;
         self.gateway_ui.notice = None;
     }
 
@@ -146,7 +175,7 @@ impl ZaloGuiApp {
     /// Settings card: let other machines use this account, or show which gateway this
     /// machine uses.
     pub(super) fn render_gateway_settings(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
-        self.request_gateway_state_once();
+        self.refresh_gateway_state(ui);
         ui.add_space(14.0);
         section_title(ui, pal, "Dùng tài khoản này trên máy khác");
         ui.add_space(6.0);
@@ -156,6 +185,7 @@ impl ZaloGuiApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(Margin::symmetric(14.0, 12.0))
             .show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 if let Some(url) = self.gateway_ui.client_url.clone() {
                     self.render_gateway_client_info(ui, pal, &url);
                 } else {
@@ -414,7 +444,7 @@ impl ZaloGuiApp {
         ui.add(
             egui::TextEdit::singleline(&mut self.gateway_ui.join_code)
                 .hint_text("8 chữ số hiện trên máy kia")
-                .desired_width(160.0),
+                .desired_width(220.0),
         );
         ui.add_space(8.0);
         let url = crate::gateway_discovery::normalize_gateway_url(&self.gateway_ui.join_url);

@@ -909,6 +909,8 @@ pub enum GuiEvent {
         local_addrs: Vec<String>,
         devices: Vec<crate::gateway::PairedDevice>,
         client_url: Option<String>,
+        /// Whether a pairing code is still waiting to be used.
+        is_pairing_open: bool,
     },
     /// A new pairing code and its expiry (Unix seconds).
     GatewayPairCode {
@@ -5759,9 +5761,21 @@ impl ZaloGuiApp {
                     local_addrs,
                     devices,
                     client_url,
-                } => self.on_gateway_state(listening, local_addrs, devices, client_url),
+                    is_pairing_open,
+                } => {
+                    let now_s = ctx.input(|i| i.time);
+                    self.on_gateway_state(
+                        listening,
+                        local_addrs,
+                        devices,
+                        client_url,
+                        is_pairing_open,
+                        now_s,
+                    );
+                }
                 GuiEvent::GatewayPairCode { code, expires_at } => {
-                    self.on_gateway_pair_code(code, expires_at);
+                    let now_s = ctx.input(|i| i.time);
+                    self.on_gateway_pair_code(code, expires_at, now_s);
                 }
                 GuiEvent::GatewayNotice(text) => self.on_gateway_notice(text),
                 GuiEvent::GatewayScanDone(found) => self.on_gateway_scan_done(found),

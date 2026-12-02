@@ -6429,6 +6429,7 @@ fn publish_gateway_state(gui_tx: &GuiTx) {
             .collect(),
         devices: crate::gateway::load_devices(dir).devices,
         client_url: crate::gateway::load_client_config(dir).map(|cfg| cfg.url),
+        is_pairing_open: crate::gateway::is_pairing_open(dir, crate::gateway::now_secs()),
     });
 }
 
