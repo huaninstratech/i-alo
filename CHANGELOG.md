@@ -5,6 +5,26 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-13
+
+### Added (Tính năng mới)
+- **Tích hợp AI Gemma / Google Gemini (`v1beta`) & tóm tắt hội thoại:**
+  - Hỗ trợ endpoint Google Gemini (`generativelanguage.googleapis.com/v1beta`), tách việc và tóm tắt/tổng hợp nội dung cuộc trò chuyện trực tiếp trong ứng dụng.
+- **Di chuyển lịch sử từ Zalo PC cũ sang i-alo (`zalo_pc_migrate`):**
+  - Tự động phát hiện thư mục dữ liệu Zalo Desktop (`Index.db`, `Message/*.db`, `-wal`) kèm banner 1-click ở thanh bên và trong Cài đặt → Đồng bộ tin nhắn.
+  - Hỗ trợ khôi phục `dkey` từ LevelDB (`z_ecrp_`), giải mã SQLCipher v4 + WAL và chuyển toàn bộ đoạn chat 1-1 lẫn nhóm (`g<id>`) vào DB mới của i-alo.
+- **Tab Cài đặt → Mạng LAN:**
+  - Hiển thị dải mạng `/24` cục bộ + Tailscale, quét máy tính đang mở i-alo trong mạng LAN và hỗ trợ ghép đôi sang cửa sổ/hồ sơ mới ngay trên máy đang đăng nhập.
+
+### Changed (Thay đổi)
+- **Giao diện & Font chữ:**
+  - Tích hợp bộ font mặc định `Inter v4.1` (`Inter-Light` / `Inter-Medium`), bổ sung tuỳ chọn `Segoe UI` mảnh giống Zalo trong Cài đặt → Giao diện, tinh chỉnh khoảng cách, đổ bóng và thanh cuộn kiểu WinUI.
+
+### Fixed (Sửa lỗi)
+- **Biểu tượng (Lucide icons):** Loại bỏ 2.980 glyph PUA (`U+E000..=U+F8FF`) trong `Inter` gây đè 31 biểu tượng (mic thu âm, tìm kiếm, cài đặt, chuông, mây…) và tách `font_family_lucide()` riêng.
+- **Icon thanh tác vụ Windows (Taskbar):** Tắt ghi đè icon mặc định `"e"` của `eframe` trên Windows, đồng bộ `GCLP_HICON`/`GCLP_HICONSM` và `WM_SETICON` để hiển thị icon `i-alo` sắc nét.
+- **Đồ họa & đồng bộ:** Sửa lỗi vùng đen do MSAA trên một số GPU Windows, sửa tràn chiều rộng banner thanh bên, chuẩn hoá ID nhóm `'g'` và gộp batch `poll_new_messages`.
+
 ## [0.1.13] - 2026-12-02
 
 ### Added (Tính năng mới)
