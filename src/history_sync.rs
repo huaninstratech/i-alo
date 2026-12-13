@@ -19,6 +19,8 @@ use crate::store::{self, MessageStore};
 const PAGE: u32 = 50;
 /// Pages per thread per run (1 000 messages); run again to go further back.
 const MAX_PAGES: usize = 20;
+/// Deep per-conversation history sync ceiling (10 000 messages per run, resumable).
+pub const FULL_HISTORY_MAX_PAGES: usize = 200;
 const PAUSE: Duration = Duration::from_millis(400);
 
 /// Set by the GUI's "Dừng" button; checked between pages.
@@ -44,10 +46,32 @@ async fn persist_thread_snapshot(db_path: &str, snapshot: Thread) -> Result<usiz
 }
 
 /// Fetch older pages for `t` until the server has nothing older, `MAX_PAGES` is hit, or the user
-/// cancels. Each page is committed immediately so a crash or cancel loses nothing. SQLite work
-/// runs on the blocking pool; no connection is held across an await.
-/// Returns how many messages were new to the database.
+/// cancels. Each page is committed immediately so a crash or cancel loses nothing.
 pub async fn sync_thread(s: &Session, t: &mut Thread) -> Result<usize> {
+    let (added, _) = sync_thread_with_options(s, t, MAX_PAGES, |_, _, _| {}).await?;
+    Ok(added)
+}
+
+fn local_cursor_window(t: &Thread) -> Vec<String> {
+    t.messages
+        .iter()
+        .take(5)
+        .filter(|m| !m.id.is_empty() && m.id.bytes().all(|b| b.is_ascii_digit()))
+        .map(|m| m.id.clone())
+        .collect()
+}
+
+/// Fetch older pages for `t` up to `max_pages` (50 msgs/page), invoking `on_progress(pages_done, total_loaded, added)`
+/// after each page and returning `(added_messages, reached_start)`.
+pub async fn sync_thread_with_options<F>(
+    s: &Session,
+    t: &mut Thread,
+    max_pages: usize,
+    mut on_progress: F,
+) -> Result<(usize, bool)>
+where
+    F: FnMut(usize, usize, usize),
+{
     let id = t.id.clone();
     let uin = s
         .login
@@ -61,7 +85,7 @@ pub async fn sync_thread(s: &Session, t: &mut Thread) -> Result<usize> {
     let id_for_load = id.clone();
     let mut loaded_vec = vec![t.clone()];
     let (loaded_thread, oldest_db) = tokio::task::spawn_blocking(move || {
-        store::load_history_into_threads(&db_for_load, &mut loaded_vec, 1000);
+        store::load_history_into_threads(&db_for_load, &mut loaded_vec, 2000);
         let oldest = MessageStore::open(&db_for_load)
             .ok()
             .and_then(|st| st.oldest_msg_id(&id_for_load));
@@ -71,14 +95,16 @@ pub async fn sync_thread(s: &Session, t: &mut Thread) -> Result<usize> {
     .await?;
     *t = loaded_thread;
 
-    let mut added = 0;
+    let mut added = 0usize;
     let mut is_old = false;
+    let mut tried_old_fallback = false;
     let mut cursor = oldest_db.unwrap_or_default();
+    let mut reached_start = false;
 
     if t.messages.is_empty() {
-        let resp = match chat::get_cloud_messages(s, &t.id, "0", false, PAGE).await {
+        let resp = match chat::get_cloud_messages_with_local_ids(s, &t.id, "0", false, PAGE, &[]).await {
             Ok(r) => r,
-            Err(e) if chat::is_cloud_stop_retry(&e) => return Ok(0),
+            Err(e) if chat::is_cloud_stop_retry(&e) => return Ok((0, true)),
             Err(e) => return Err(e),
         };
         let before = t.messages.len();
@@ -86,9 +112,10 @@ pub async fn sync_thread(s: &Session, t: &mut Thread) -> Result<usize> {
         if t.messages.len() > before {
             added += persist_thread_snapshot(&db_path, t.clone()).await?;
         }
+        on_progress(1, t.messages.len(), added);
         let (has_more, next_is_old, resp_cursor) = chat::parse_cloud_page_meta(&resp);
         if !has_more {
-            return Ok(added);
+            return Ok((added, true));
         }
         is_old = next_is_old;
         cursor = require_next_cursor(resp_cursor.or_else(|| next_cursor(t, "")), "")?;
@@ -97,13 +124,26 @@ pub async fn sync_thread(s: &Session, t: &mut Thread) -> Result<usize> {
         cursor = next_cursor(t, "").unwrap_or_else(|| "0".to_string());
     }
 
-    for _ in 0..MAX_PAGES {
+    for page_idx in 0..max_pages {
         if CANCEL.load(Ordering::Relaxed) {
             break;
         }
-        let resp = match chat::get_cloud_messages(s, &t.id, &cursor, is_old, PAGE).await {
+        let local_ids = local_cursor_window(t);
+        let resp = match chat::get_cloud_messages_with_local_ids(
+            s,
+            &t.id,
+            &cursor,
+            is_old,
+            PAGE,
+            &local_ids,
+        )
+        .await
+        {
             Ok(r) => r,
-            Err(e) if chat::is_cloud_stop_retry(&e) => break,
+            Err(e) if chat::is_cloud_stop_retry(&e) => {
+                reached_start = true;
+                break;
+            }
             Err(e) => return Err(e),
         };
         let (has_more, next_is_old, resp_cursor) = chat::parse_cloud_page_meta(&resp);
@@ -112,20 +152,34 @@ pub async fn sync_thread(s: &Session, t: &mut Thread) -> Result<usize> {
         if t.messages.len() > before {
             added += persist_thread_snapshot(&db_path, t.clone()).await?;
         }
-        if t.messages.len() == before && !is_old && next_is_old && has_more {
-            // Server signaled cold-storage pagination (`isOld = 1`) for this cursor; retry page once via getoldv2.
+        on_progress(page_idx + 1, t.messages.len(), added);
+
+        if t.messages.len() == before && !is_old && (next_is_old || !tried_old_fallback) {
             is_old = true;
+            tried_old_fallback = true;
             tokio::time::sleep(PAUSE).await;
             continue;
         }
-        is_old = next_is_old;
+        is_old = is_old || next_is_old;
         if !has_more {
+            reached_start = true;
             break;
         }
-        cursor = require_next_cursor(resp_cursor.or_else(|| next_cursor(t, &cursor)), &cursor)?;
+        let next = resp_cursor.or_else(|| next_cursor(t, &cursor));
+        let Some(nc) = next.filter(|c| !c.is_empty() && c != &cursor) else {
+            if !is_old && !tried_old_fallback {
+                is_old = true;
+                tried_old_fallback = true;
+                tokio::time::sleep(PAUSE).await;
+                continue;
+            }
+            reached_start = true;
+            break;
+        };
+        cursor = nc;
         tokio::time::sleep(PAUSE).await;
     }
-    Ok(added)
+    Ok((added, reached_start))
 }
 
 fn sync_error_summary(error: &anyhow::Error) -> String {

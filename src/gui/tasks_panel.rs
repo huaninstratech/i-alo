@@ -522,6 +522,27 @@ impl ZaloGuiApp {
         });
     }
 
+    /// Active AI endpoint host configured in Settings, or empty when unset.
+    pub(super) fn current_ai_host(&self) -> String {
+        crate::llm::resolve_endpoint_strict(
+            &self.settings.llm_base_url,
+            "",
+            &self.settings.llm_model,
+        )
+        .map(|ep| crate::llm::endpoint_host(&ep))
+        .unwrap_or_default()
+    }
+
+    /// True when `thread_id` has AI reading enabled for the currently configured endpoint host.
+    pub(super) fn is_thread_ai_consented(&self, thread_id: &str) -> bool {
+        let host = self.current_ai_host();
+        !host.is_empty()
+            && self
+                .ai_thread_states
+                .get(thread_id)
+                .is_some_and(|s| s.is_enabled && s.consent_host == host)
+    }
+
     /// Summarize a thread with AI; asks for consent first when AI reading is off for it.
     pub(super) fn request_ai_summary(&mut self, thread_id: String) {
         let busy = self.ai_summary.as_ref().is_some_and(|v| {
@@ -531,10 +552,7 @@ impl ZaloGuiApp {
             return;
         }
         let thread_name = self.thread_name_for(&thread_id);
-        let enabled = self
-            .ai_thread_states
-            .get(&thread_id)
-            .is_some_and(|s| s.is_enabled);
+        let enabled = self.is_thread_ai_consented(&thread_id);
         if !enabled {
             let is_vanish = self
                 .threads
@@ -633,7 +651,7 @@ impl ZaloGuiApp {
                         });
                     }
                     AiSummaryState::Failed(reason) => {
-                        ui.label(RichText::new(format!("⚠ {reason}")).color(pal.danger));
+                        ui.label(RichText::new(format!("⚠ {reason}")).color(pal.danger_text));
                         ui.add_space(8.0);
                         if ui.button("Thử lại").clicked() {
                             intent = Some(SummaryIntent::Retry);
@@ -972,10 +990,11 @@ impl ZaloGuiApp {
         let all_counts = open_counts(self.ai_tasks.iter(), now);
         let mention_counts = open_counts(self.ai_tasks.iter().filter(|t| t.is_mention), now);
         let scope_counts = open_counts(scoped.iter().copied(), now);
+        let active_host = self.current_ai_host();
         let mut enabled_threads: Vec<(String, String, String, String)> = self
             .ai_thread_states
             .values()
-            .filter(|s| s.is_enabled)
+            .filter(|s| s.is_enabled && (active_host.is_empty() || s.consent_host == active_host))
             .map(|s| {
                 (
                     s.thread_id.clone(),

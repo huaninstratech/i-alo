@@ -61,33 +61,33 @@ impl ThemePalette {
         // Atom One Dark + WCAG 2.1 AA compliant contrast tokens (>= 4.5:1)
         Self {
             is_dark: true,
-            bg_app: Color32::from_rgb(34, 38, 43),          // #22262B
-            bg_sidebar: Color32::from_rgb(34, 38, 43),      // #22262B
-            bg_chat_canvas: Color32::from_rgb(29, 32, 37),  // #1D2025
-            bg_elevated: Color32::from_rgb(40, 45, 51),     // #282D33
-            bg_hover: Color32::from_rgb(46, 51, 58),        // #2E333A
-            bg_selected: Color32::from_rgb(31, 52, 77),     // #1F344D
-            bg_input: Color32::from_rgb(26, 29, 34),        // #1A1D22 (darker than bg_elevated)
-            bg_input_track: Color32::from_rgb(31, 35, 41),  // #1F2329 segmented track
-            border: Color32::from_rgb(55, 61, 69),          // #373D45
+            bg_app: Color32::from_rgb(34, 38, 43), // #22262B
+            bg_sidebar: Color32::from_rgb(34, 38, 43), // #22262B
+            bg_chat_canvas: Color32::from_rgb(29, 32, 37), // #1D2025
+            bg_elevated: Color32::from_rgb(40, 45, 51), // #282D33
+            bg_hover: Color32::from_rgb(46, 51, 58), // #2E333A
+            bg_selected: Color32::from_rgb(31, 52, 77), // #1F344D
+            bg_input: Color32::from_rgb(26, 29, 34), // #1A1D22 (darker than bg_elevated)
+            bg_input_track: Color32::from_rgb(31, 35, 41), // #1F2329 segmented track
+            border: Color32::from_rgb(48, 54, 62), // #30363E
             text_primary: Color32::from_rgb(230, 233, 238), // #E6E9EE
             text_secondary: Color32::from_rgb(170, 178, 190), // #AAB2BE
-            text_muted: Color32::from_rgb(142, 150, 164),   // #8E96A4 (4.66-5.48:1)
-            primary: Color32::from_rgb(37, 99, 235),        // #2563EB (5.17:1 with white)
+            text_muted: Color32::from_rgb(142, 150, 164), // #8E96A4 (4.66-5.48:1)
+            primary: Color32::from_rgb(37, 99, 235), // #2563EB (5.17:1 with white)
             primary_hover: Color32::from_rgb(96, 165, 250), // #60A5FA (4.99-5.51:1 on dark)
             accent_online: Color32::from_rgb(74, 222, 128), // #4ADE80 (7.96-9.37:1 on dark)
-            danger: Color32::from_rgb(220, 38, 38),         // #DC2626 (4.83:1 with white)
-            danger_text: Color32::from_rgb(248, 113, 113),  // #F87171 (5.02-5.91:1 on dark)
-            warning: Color32::from_rgb(251, 191, 36),       // #FBBF24 (8.31-9.79:1 on dark)
+            danger: Color32::from_rgb(220, 38, 38), // #DC2626 (4.83:1 with white)
+            danger_text: Color32::from_rgb(248, 113, 113), // #F87171 (5.02-5.91:1 on dark)
+            warning: Color32::from_rgb(251, 191, 36), // #FBBF24 (8.31-9.79:1 on dark)
             reaction_star: Color32::from_rgb(251, 191, 36), // #FBBF24
-            code_bg: Color32::from_rgb(22, 25, 29),         // #16191D
-            link_text: Color32::from_rgb(96, 165, 250),     // #60A5FA
+            code_bg: Color32::from_rgb(22, 25, 29), // #16191D
+            link_text: Color32::from_rgb(96, 165, 250), // #60A5FA
             primary_fg: Color32::WHITE,
-            bubble_out_bg: Color32::from_rgb(31, 52, 77),     // #1F344D
+            bubble_out_bg: Color32::from_rgb(31, 52, 77), // #1F344D
             bubble_out_text: Color32::from_rgb(235, 240, 246), // #EBF0F6
             bubble_out_meta: Color32::from_rgb(157, 178, 204), // #9DB2CC (5.84:1)
-            bubble_in_bg: Color32::from_rgb(40, 45, 51),      // #282D33
-            bubble_in_border: Color32::from_rgb(55, 61, 69),  // #373D45
+            bubble_in_bg: Color32::from_rgb(40, 45, 51),  // #282D33
+            bubble_in_border: Color32::from_rgb(52, 58, 66), // #343A42
             bubble_in_text: Color32::from_rgb(230, 233, 238), // #E6E9EE
             bubble_in_meta: Color32::from_rgb(150, 159, 174), // #969FAE (5.20:1)
         }
@@ -97,18 +97,18 @@ impl ThemePalette {
         // i-alo light: brand blue #2563EB from the app icon, layered surfaces, WCAG AA (>= 4.5:1)
         Self {
             is_dark: false,
-            bg_app: Color32::from_rgb(248, 250, 252),         // #F8FAFC
-            bg_sidebar: Color32::from_rgb(248, 250, 252),     // #F8FAFC
-            bg_chat_canvas: Color32::from_rgb(235, 240, 247), // #EBF0F7
+            bg_app: Color32::WHITE,                           // #FFFFFF
+            bg_sidebar: Color32::WHITE,                       // #FFFFFF
+            bg_chat_canvas: Color32::from_rgb(235, 237, 240), // #EBEDF0
             bg_elevated: Color32::WHITE,                      // #FFFFFF
-            bg_hover: Color32::from_rgb(237, 242, 247),       // #EDF2F7
+            bg_hover: Color32::from_rgb(242, 244, 247),       // #F2F4F7
             bg_selected: Color32::from_rgb(229, 241, 255),    // #E5F1FF
-            bg_input: Color32::WHITE,                         // #FFFFFF
-            bg_input_track: Color32::from_rgb(230, 236, 245), // #E6ECF5 segmented track
-            border: Color32::from_rgb(203, 213, 225),         // #CBD5E1
-            text_primary: Color32::from_rgb(15, 23, 42),      // #0F172A
-            text_secondary: Color32::from_rgb(71, 85, 105),   // #475569
-            text_muted: Color32::from_rgb(92, 100, 112),      // #5C6470 (5.22-5.98:1)
+            bg_input: Color32::from_rgb(243, 245, 248),       // #F3F5F8
+            bg_input_track: Color32::from_rgb(234, 237, 242), // #EAEDF2 segmented track
+            border: Color32::from_rgb(229, 232, 237),         // #E5E8ED
+            text_primary: Color32::from_rgb(8, 27, 58),       // #081B3A
+            text_secondary: Color32::from_rgb(90, 105, 129),  // #5A6981
+            text_muted: Color32::from_rgb(98, 110, 128),      // #626E80
             primary: Color32::from_rgb(37, 99, 235),          // #2563EB (5.17:1 with white)
             primary_hover: Color32::from_rgb(29, 78, 216),    // #1D4ED8 (6.03:1 on #E5F1FF)
             accent_online: Color32::from_rgb(4, 120, 87),     // #047857 (4.79-5.48:1)
@@ -119,13 +119,13 @@ impl ThemePalette {
             code_bg: Color32::from_rgb(241, 245, 249),        // #F1F5F9
             link_text: Color32::from_rgb(29, 78, 216),        // #1D4ED8
             primary_fg: Color32::WHITE,
-            bubble_out_bg: Color32::from_rgb(229, 239, 255),  // #E5EFFF
-            bubble_out_text: Color32::from_rgb(15, 23, 42),   // #0F172A
-            bubble_out_meta: Color32::from_rgb(67, 88, 117),  // #435875 (6.27:1)
-            bubble_in_bg: Color32::WHITE,                     // #FFFFFF
-            bubble_in_border: Color32::from_rgb(216, 224, 236), // #D8E0EC
-            bubble_in_text: Color32::from_rgb(15, 23, 42),    // #0F172A
-            bubble_in_meta: Color32::from_rgb(92, 100, 112),  // #5C6470 (5.98:1)
+            bubble_out_bg: Color32::from_rgb(229, 239, 255), // #E5EFFF
+            bubble_out_text: Color32::from_rgb(8, 27, 58),   // #081B3A
+            bubble_out_meta: Color32::from_rgb(67, 88, 117), // #435875 (6.27:1)
+            bubble_in_bg: Color32::WHITE,                    // #FFFFFF
+            bubble_in_border: Color32::from_rgb(226, 231, 238), // #E2E7EE
+            bubble_in_text: Color32::from_rgb(8, 27, 58),    // #081B3A
+            bubble_in_meta: Color32::from_rgb(92, 100, 112), // #5C6470 (5.98:1)
         }
     }
 
@@ -161,42 +161,86 @@ impl ThemePalette {
 
         let r = Rounding::same(8.0);
         visuals.widgets.noninteractive.bg_fill = self.bg_app;
-        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, self.border);
+        visuals.widgets.noninteractive.bg_stroke = Stroke::new(0.75_f32, self.border);
         visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, self.text_primary);
         visuals.widgets.noninteractive.rounding = r;
 
         visuals.widgets.inactive.bg_fill = self.bg_elevated;
         visuals.widgets.inactive.weak_bg_fill = self.bg_elevated;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, self.border);
+        visuals.widgets.inactive.bg_stroke = Stroke::new(0.75_f32, self.border);
         visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, self.text_primary);
         visuals.widgets.inactive.rounding = r;
 
+        let hover_border = if self.is_dark {
+            Color32::from_rgb(72, 80, 92)
+        } else {
+            Color32::from_rgb(203, 213, 225)
+        };
         visuals.widgets.hovered.bg_fill = self.bg_hover;
         visuals.widgets.hovered.weak_bg_fill = self.bg_hover;
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.2_f32, self.primary);
-        visuals.widgets.hovered.fg_stroke = Stroke::new(1.2_f32, self.text_primary);
+        visuals.widgets.hovered.bg_stroke = Stroke::new(0.85_f32, hover_border);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, self.text_primary);
         visuals.widgets.hovered.rounding = r;
 
         let (active_fill, active_fg) = self.active_widget_colors();
         visuals.widgets.active.bg_fill = active_fill;
         visuals.widgets.active.weak_bg_fill = active_fill;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.5_f32, self.primary);
-        visuals.widgets.active.fg_stroke = Stroke::new(1.5_f32, active_fg);
+        visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, self.primary.linear_multiply(0.75));
+        visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, active_fg);
         visuals.widgets.active.rounding = r;
+
+        visuals.window_shadow = egui::epaint::Shadow {
+            offset: Vec2::new(0.0, 4.0),
+            blur: 14.0,
+            spread: 0.0,
+            color: Color32::from_black_alpha(if self.is_dark { 88 } else { 22 }),
+        };
+        visuals.popup_shadow = egui::epaint::Shadow {
+            offset: Vec2::new(0.0, 3.0),
+            blur: 10.0,
+            spread: 0.0,
+            color: Color32::from_black_alpha(if self.is_dark { 80 } else { 20 }),
+        };
 
         style.spacing.item_spacing = Vec2::new(8.0, 6.0);
         style.spacing.button_padding = Vec2::new(10.0, 6.0);
-        style.spacing.scroll = egui::style::ScrollStyle::solid();
-        style.spacing.scroll.bar_width = 6.0;
+        style.spacing.scroll = egui::style::ScrollStyle {
+            floating: true,
+            bar_width: 6.0,
+            floating_width: 3.0,
+            floating_allocated_width: 0.0,
+            handle_min_length: 28.0,
+            bar_inner_margin: 3.0,
+            bar_outer_margin: 2.0,
+            foreground_color: true,
+            dormant_background_opacity: 0.0,
+            active_background_opacity: 0.0,
+            interact_background_opacity: 0.2,
+            dormant_handle_opacity: 0.0,
+            active_handle_opacity: 0.35,
+            interact_handle_opacity: 0.72,
+        };
         style.animation_time = if animations_enabled {
-            (0.12 / animation_speed.clamp(0.5, 2.0)).clamp(0.03, 0.35)
+            (0.14 / animation_speed.clamp(0.5, 2.0)).clamp(0.04, 0.35)
         } else {
             0.0
         };
-        style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.5));
-        style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
-        style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Body, egui::FontId::proportional(13.5));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
         style.visuals = visuals;
+
+        ctx.tessellation_options_mut(|opts| {
+            opts.feathering = true;
+            opts.feathering_size_in_pixels = 1.0;
+            opts.round_text_to_pixels = true;
+        });
 
         // Bind active egui::Theme, style slot, and current style so OS theme/persistence
         // never reverts widgets (Buttons, TextEdits) back to default Light visuals.
@@ -325,9 +369,15 @@ impl ThemePalette {
             }
             let a = fg.a() as f32 / 255.0;
             let mix = |f: u8, b: u8| -> u8 {
-                ((f as f32 * a) + (b as f32 * (1.0 - a))).round().clamp(0.0, 255.0) as u8
+                ((f as f32 * a) + (b as f32 * (1.0 - a)))
+                    .round()
+                    .clamp(0.0, 255.0) as u8
             };
-            Color32::from_rgb(mix(fg.r(), bg.r()), mix(fg.g(), bg.g()), mix(fg.b(), bg.b()))
+            Color32::from_rgb(
+                mix(fg.r(), bg.r()),
+                mix(fg.g(), bg.g()),
+                mix(fg.b(), bg.b()),
+            )
         };
 
         if let Some(hex) = primary_hex {
@@ -360,23 +410,23 @@ impl ThemePalette {
                 self.bubble_out_bg = c;
                 let dark_text = Color32::from_rgb(15, 23, 42);
                 let light_text = Color32::from_rgb(235, 240, 246);
-                self.bubble_out_text =
-                    if contrast_ratio(dark_text, effective) >= contrast_ratio(light_text, effective)
-                    {
-                        dark_text
-                    } else {
-                        light_text
-                    };
+                self.bubble_out_text = if contrast_ratio(dark_text, effective)
+                    >= contrast_ratio(light_text, effective)
+                {
+                    dark_text
+                } else {
+                    light_text
+                };
 
                 let dark_meta = Color32::from_rgb(67, 88, 117);
                 let light_meta = Color32::from_rgb(157, 178, 204);
-                self.bubble_out_meta =
-                    if contrast_ratio(dark_meta, effective) >= contrast_ratio(light_meta, effective)
-                    {
-                        dark_meta
-                    } else {
-                        light_meta
-                    };
+                self.bubble_out_meta = if contrast_ratio(dark_meta, effective)
+                    >= contrast_ratio(light_meta, effective)
+                {
+                    dark_meta
+                } else {
+                    light_meta
+                };
             }
         }
         if let Some(hex) = bubble_in_hex {
@@ -385,23 +435,23 @@ impl ThemePalette {
                 self.bubble_in_bg = c;
                 let dark_text = Color32::from_rgb(15, 23, 42);
                 let light_text = Color32::from_rgb(230, 233, 238);
-                self.bubble_in_text =
-                    if contrast_ratio(dark_text, effective) >= contrast_ratio(light_text, effective)
-                    {
-                        dark_text
-                    } else {
-                        light_text
-                    };
+                self.bubble_in_text = if contrast_ratio(dark_text, effective)
+                    >= contrast_ratio(light_text, effective)
+                {
+                    dark_text
+                } else {
+                    light_text
+                };
 
                 let dark_meta = Color32::from_rgb(92, 100, 112);
                 let light_meta = Color32::from_rgb(150, 159, 174);
-                self.bubble_in_meta =
-                    if contrast_ratio(dark_meta, effective) >= contrast_ratio(light_meta, effective)
-                    {
-                        dark_meta
-                    } else {
-                        light_meta
-                    };
+                self.bubble_in_meta = if contrast_ratio(dark_meta, effective)
+                    >= contrast_ratio(light_meta, effective)
+                {
+                    dark_meta
+                } else {
+                    light_meta
+                };
             }
         }
     }
@@ -468,7 +518,11 @@ impl ThemePalette {
     /// on light surfaces. The light theme therefore presses to a pale fill with dark text.
     pub(super) fn active_widget_colors(&self) -> (Color32, Color32) {
         if self.is_dark {
-            (self.primary, self.primary_fg)
+            if contrast_ratio(self.primary_fg, self.bg_elevated) >= 4.5 {
+                (self.primary, self.primary_fg)
+            } else {
+                (self.bg_selected, self.text_primary)
+            }
         } else {
             (self.bg_selected, self.text_primary)
         }
@@ -478,6 +532,11 @@ impl ThemePalette {
 /// Font family identifier for SemiBold headings/labels (backed by `BeVietnamPro-SemiBold.ttf`).
 pub(super) fn font_family_semibold() -> egui::FontFamily {
     egui::FontFamily::Name("semibold".into())
+}
+
+/// Font family identifier dedicated to `lucide.ttf` vector icons.
+pub(super) fn font_family_lucide() -> egui::FontFamily {
+    egui::FontFamily::Name("lucide".into())
 }
 
 pub(super) fn parse_hex_color(s: &str) -> Option<Color32> {
@@ -603,12 +662,7 @@ pub(super) fn matches_vn_query(haystack: &str, query_lower: &str, query_folded: 
     !query_folded.is_empty() && fold_vn_search(haystack).contains(query_folded)
 }
 
-fn paint_circular_image(
-    painter: &egui::Painter,
-    center: Pos2,
-    radius: f32,
-    tex: &TextureHandle,
-) {
+fn paint_circular_image(painter: &egui::Painter, center: Pos2, radius: f32, tex: &TextureHandle) {
     let [tw, th] = tex.size();
     let (uv_min, uv_max) = if tw == th || tw == 0 || th == 0 {
         (Pos2::ZERO, Pos2::new(1.0, 1.0))
@@ -675,11 +729,11 @@ fn circular_image_mesh(
         let next_outer = inner + 3;
         mesh.indices.extend_from_slice(&[0, inner, next_inner]);
         mesh.indices.extend_from_slice(&[inner, outer, next_outer]);
-        mesh.indices.extend_from_slice(&[inner, next_outer, next_inner]);
+        mesh.indices
+            .extend_from_slice(&[inner, next_outer, next_inner]);
     }
     mesh
 }
-
 
 fn paint_single_circle_avatar(
     painter: &egui::Painter,
@@ -802,9 +856,7 @@ pub(super) fn paint_user_avatar(
     // Vẽ avatar nhóm chuẩn đơn với màu sắc và tên viết tắt đẹp mắt, không cắt ghép chữ li ti
     let has_any_photo = slots.iter().any(|(_, u)| !u.is_empty());
     if !has_any_photo {
-        paint_single_circle_avatar(
-            painter, center, radius, name, true, None, textures, loading,
-        );
+        paint_single_circle_avatar(painter, center, radius, name, true, None, textures, loading);
         return;
     }
 
@@ -836,7 +888,11 @@ pub(super) fn paint_user_avatar(
                     sub_r,
                     m_name,
                     false,
-                    if m_url.is_empty() { None } else { Some(m_url.as_str()) },
+                    if m_url.is_empty() {
+                        None
+                    } else {
+                        Some(m_url.as_str())
+                    },
                     textures,
                     loading,
                 );
@@ -857,7 +913,11 @@ pub(super) fn paint_user_avatar(
                     sub_r,
                     m_name,
                     false,
-                    if m_url.is_empty() { None } else { Some(m_url.as_str()) },
+                    if m_url.is_empty() {
+                        None
+                    } else {
+                        Some(m_url.as_str())
+                    },
                     textures,
                     loading,
                 );
@@ -896,7 +956,11 @@ pub(super) fn paint_user_avatar(
                 sub_r,
                 m_name,
                 false,
-                if m_url.is_empty() { None } else { Some(m_url.as_str()) },
+                if m_url.is_empty() {
+                    None
+                } else {
+                    Some(m_url.as_str())
+                },
                 textures,
                 loading,
             );
@@ -911,7 +975,11 @@ pub(super) fn paint_user_avatar(
                     sub_r,
                     m_name,
                     false,
-                    if m_url.is_empty() { None } else { Some(m_url.as_str()) },
+                    if m_url.is_empty() {
+                        None
+                    } else {
+                        Some(m_url.as_str())
+                    },
                     textures,
                     loading,
                 );
@@ -992,7 +1060,7 @@ pub(super) fn draw_lucide_icon(
         center,
         egui::Align2::CENTER_CENTER,
         icon,
-        FontId::proportional(size),
+        FontId::new(size, font_family_lucide()),
         color,
     );
 }
@@ -1084,12 +1152,7 @@ pub(super) fn draw_icon_user_plus(
 }
 
 /// Draw a crisp diagonal vector pencil (avoids missing `✎` glyph boxes across system fonts).
-pub(super) fn draw_icon_pencil(
-    painter: &egui::Painter,
-    center: Pos2,
-    size: f32,
-    color: Color32,
-) {
+pub(super) fn draw_icon_pencil(painter: &egui::Painter, center: Pos2, size: f32, color: Color32) {
     let r = (size * 0.38).max(3.0);
     let sw = (size * 0.13).clamp(1.2, 2.0);
     let tip = Pos2::new(center.x - r * 0.85, center.y + r * 0.85);
@@ -1103,12 +1166,7 @@ pub(super) fn draw_icon_pencil(
 }
 
 /// Draw a crisp filled right-pointing play triangle (avoids missing `▶` glyph boxes).
-pub(super) fn draw_icon_play(
-    painter: &egui::Painter,
-    center: Pos2,
-    size: f32,
-    color: Color32,
-) {
+pub(super) fn draw_icon_play(painter: &egui::Painter, center: Pos2, size: f32, color: Color32) {
     let r = (size * 0.38).max(3.5);
     let pts = vec![
         Pos2::new(center.x - r * 0.55, center.y - r * 0.85),
@@ -1119,12 +1177,7 @@ pub(super) fn draw_icon_play(
 }
 
 /// Draw a crisp vector pause icon (two vertical bars).
-pub(super) fn draw_icon_pause(
-    painter: &egui::Painter,
-    center: Pos2,
-    size: f32,
-    color: Color32,
-) {
+pub(super) fn draw_icon_pause(painter: &egui::Painter, center: Pos2, size: f32, color: Color32) {
     let bar_w = (size * 0.18).clamp(2.0, 4.0);
     let bar_h = (size * 0.65).max(6.0);
     let gap = (size * 0.22).max(3.0);
@@ -1135,16 +1188,14 @@ pub(super) fn draw_icon_pause(
 }
 
 /// Draw a crisp vector clock icon (avoids missing `🕒` glyph boxes).
-pub(super) fn draw_icon_clock(
-    painter: &egui::Painter,
-    center: Pos2,
-    size: f32,
-    color: Color32,
-) {
+pub(super) fn draw_icon_clock(painter: &egui::Painter, center: Pos2, size: f32, color: Color32) {
     let r = (size * 0.40).max(4.5);
     let sw = (size * 0.10).clamp(1.2, 1.8);
     painter.circle_stroke(center, r, Stroke::new(sw, color));
-    painter.line_segment([center, Pos2::new(center.x, center.y - r * 0.52)], Stroke::new(sw, color));
+    painter.line_segment(
+        [center, Pos2::new(center.x, center.y - r * 0.52)],
+        Stroke::new(sw, color),
+    );
     painter.line_segment(
         [center, Pos2::new(center.x + r * 0.42, center.y + r * 0.18)],
         Stroke::new(sw, color),
@@ -1152,12 +1203,7 @@ pub(super) fn draw_icon_clock(
 }
 
 /// Draw a crisp vector warning triangle with exclamation mark (avoids missing `⚠` glyph boxes).
-pub(super) fn draw_icon_warning(
-    painter: &egui::Painter,
-    center: Pos2,
-    size: f32,
-    color: Color32,
-) {
+pub(super) fn draw_icon_warning(painter: &egui::Painter, center: Pos2, size: f32, color: Color32) {
     let r = (size * 0.44).max(4.5);
     let sw = (size * 0.11).clamp(1.2, 1.8);
     let top = Pos2::new(center.x, center.y - r * 0.85);
@@ -1475,6 +1521,7 @@ pub(super) fn setup_custom_fonts(ctx: &egui::Context) {
 /// UI typeface meant by the stored `font_family` setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiFont {
+    Inter,
     BeVietnamPro,
     OpenSans,
     SegoeUi,
@@ -1486,13 +1533,13 @@ pub enum UiFont {
 
 /// Maps the `font_family` setting to a typeface.
 ///
-/// "default" follows the platform: Segoe UI on Windows, the face Zalo PC uses there, and the
-/// bundled Be Vietnam Pro elsewhere.
-pub fn resolve_ui_font(choice: &str, is_windows: bool) -> UiFont {
+/// "default" uses the bundled Inter (Light + Medium), matching Antigravity's sleek modern UI
+/// with full Vietnamese diacritic coverage across all platforms.
+pub fn resolve_ui_font(choice: &str, _is_windows: bool) -> UiFont {
     match choice.trim().to_lowercase().as_str() {
-        "" | "default" if is_windows => UiFont::SegoeUi,
-        "" | "default" | "be_vietnam_pro" => UiFont::BeVietnamPro,
+        "" | "default" | "inter" => UiFont::Inter,
         "segoe_ui" | "segoe" => UiFont::SegoeUi,
+        "be_vietnam_pro" => UiFont::BeVietnamPro,
         "open_sans" => UiFont::OpenSans,
         "arial" => UiFont::Arial,
         "tahoma" => UiFont::Tahoma,
@@ -1504,7 +1551,8 @@ pub fn resolve_ui_font(choice: &str, is_windows: bool) -> UiFont {
 pub fn ui_font_options(is_windows: bool) -> Vec<(&'static str, &'static str)> {
     if is_windows {
         vec![
-            ("default", "Mặc định (Segoe UI, giống Zalo)"),
+            ("default", "Mặc định (Inter, giống Antigravity)"),
+            ("segoe_ui", "Segoe UI (mảnh, giống Zalo)"),
             ("be_vietnam_pro", "Be Vietnam Pro"),
             ("open_sans", "Open Sans"),
             ("arial", "Arial"),
@@ -1512,7 +1560,8 @@ pub fn ui_font_options(is_windows: bool) -> Vec<(&'static str, &'static str)> {
         ]
     } else {
         vec![
-            ("default", "Mặc định (Be Vietnam Pro)"),
+            ("default", "Mặc định (Inter, giống Antigravity)"),
+            ("be_vietnam_pro", "Be Vietnam Pro"),
             ("open_sans", "Open Sans"),
             ("segoe_ui", "Segoe UI"),
             ("arial", "Arial"),
@@ -1532,6 +1581,7 @@ pub fn ui_font_label(choice: &str, is_windows: bool) -> &'static str {
         return label;
     }
     match resolve_ui_font(choice, is_windows) {
+        UiFont::Inter => "Inter",
         UiFont::BeVietnamPro => "Be Vietnam Pro",
         UiFont::OpenSans => "Open Sans",
         UiFont::SegoeUi => "Segoe UI",
@@ -1549,34 +1599,48 @@ fn windows_font_path(file: &str) -> std::path::PathBuf {
     std::path::Path::new(&root).join("Fonts").join(file)
 }
 
-/// Loads the system Segoe UI (Regular and Semibold) as the selected font.
+/// Ordered Windows Segoe UI regular-body font files, preferring Semilight (350)
+/// to compensate for egui's `pow(0.55)` coverage curve so glyphs match Zalo PC's slender weight.
+pub fn segoe_ui_regular_candidates() -> [&'static str; 2] {
+    ["segoeuisl.ttf", "segoeui.ttf"]
+}
+
+/// Loads the system Segoe UI (Semilight/Regular and Semibold) as the selected font.
 ///
 /// Segoe UI is read from the system and never bundled: its licence does not allow shipping it.
-/// Returns `false` when the Regular file is missing, so the bundled font stays in use.
+/// Returns `false` when no candidate regular file is readable, so the bundled font stays in use.
 fn load_segoe_ui(fonts: &mut egui::FontDefinitions) -> bool {
-    /// Segoe UI draws smaller than Be Vietnam Pro at the same point size (x-height 0.50 em
-    /// against 0.53 em). This keeps text as large as before; 14.2 pt message text comes out
-    /// near 15 px, the size Zalo PC uses.
-    const SEGOE_SCALE: f32 = 1.06;
-    let tweak = egui::FontTweak {
+    /// Mild x-height compensation for Segoe UI against bundled Be Vietnam Pro.
+    const SEGOE_SCALE: f32 = 1.02;
+    const SEGOE_SEMIBOLD_SCALE: f32 = 1.01;
+    let body_tweak = egui::FontTweak {
         scale: SEGOE_SCALE,
         ..Default::default()
     };
-    let regular = [
-        windows_font_path("segoeui.ttf"),
-        "/usr/share/fonts/truetype/segoeui.ttf".into(),
-    ];
+    let semibold_tweak = egui::FontTweak {
+        scale: SEGOE_SEMIBOLD_SCALE,
+        ..Default::default()
+    };
+    let mut regular: Vec<std::path::PathBuf> = segoe_ui_regular_candidates()
+        .into_iter()
+        .map(windows_font_path)
+        .collect();
+    regular.push("/usr/share/fonts/truetype/segoeui.ttf".into());
     let Some(data) = regular.iter().find_map(|path| std::fs::read(path).ok()) else {
         return false;
     };
     fonts.font_data.insert(
         "selected_font".to_owned(),
-        egui::FontData::from_owned(data).tweak(tweak),
+        egui::FontData::from_owned(data).tweak(body_tweak),
     );
-    if let Ok(data) = std::fs::read(windows_font_path("seguisb.ttf")) {
+    let semibold = [
+        windows_font_path("seguisb.ttf"),
+        windows_font_path("segoeui.ttf"),
+    ];
+    if let Some(data) = semibold.iter().find_map(|path| std::fs::read(path).ok()) {
         fonts.font_data.insert(
             "selected_font_semibold".to_owned(),
-            egui::FontData::from_owned(data).tweak(tweak),
+            egui::FontData::from_owned(data).tweak(semibold_tweak),
         );
     }
     true
@@ -1595,7 +1659,8 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
     // 2. Bundled Vietnamese sans-serif (Regular + SemiBold) so diacritics & bold headings
     /// render identically on every OS. System fonts below are only an optional override.
     const BUNDLED_SANS: &[u8] = include_bytes!("../assets/fonts/BeVietnamPro-Regular.ttf");
-    const BUNDLED_SANS_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/BeVietnamPro-SemiBold.ttf");
+    const BUNDLED_SANS_SEMIBOLD: &[u8] =
+        include_bytes!("../assets/fonts/BeVietnamPro-SemiBold.ttf");
     fonts.font_data.insert(
         "bundled_sans".to_owned(),
         egui::FontData::from_static(BUNDLED_SANS),
@@ -1609,19 +1674,34 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
     // 3. Optional user-selected system or custom font family (Requirement R2)
     let mut selected_font_loaded = false;
     match resolve_ui_font(font_choice, cfg!(target_os = "windows")) {
+        UiFont::Inter => {
+            /// Bundled Inter v4.1 (SIL OFL 1.1): Light (300) compensates for egui's `pow(0.55)`
+            /// coverage curve so body text stays slender like Antigravity's UI, paired with Medium (500).
+            const INTER_LIGHT: &[u8] = include_bytes!("../assets/fonts/Inter-Light.ttf");
+            const INTER_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
+            fonts.font_data.insert(
+                "selected_font".to_owned(),
+                egui::FontData::from_static(INTER_LIGHT),
+            );
+            fonts.font_data.insert(
+                "selected_font_semibold".to_owned(),
+                egui::FontData::from_static(INTER_MEDIUM),
+            );
+            selected_font_loaded = true;
+        }
         UiFont::SegoeUi => {
             selected_font_loaded = load_segoe_ui(&mut fonts);
         }
         UiFont::Arial => {
             let candidates = [
-                "C:\\Windows\\Fonts\\arial.ttf",
-                "/System/Library/Fonts/Supplemental/Arial.ttf",
-                "/Library/Fonts/Arial.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                windows_font_path("arial.ttf"),
+                "/System/Library/Fonts/Supplemental/Arial.ttf".into(),
+                "/Library/Fonts/Arial.ttf".into(),
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf".into(),
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf".into(),
             ];
             for path in candidates {
-                if let Ok(font_data) = std::fs::read(path) {
+                if let Ok(font_data) = std::fs::read(&path) {
                     fonts.font_data.insert(
                         "selected_font".to_owned(),
                         egui::FontData::from_owned(font_data),
@@ -1630,14 +1710,20 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
                     break;
                 }
             }
+            if let Ok(bold_data) = std::fs::read(windows_font_path("arialbd.ttf")) {
+                fonts.font_data.insert(
+                    "selected_font_semibold".to_owned(),
+                    egui::FontData::from_owned(bold_data),
+                );
+            }
         }
         UiFont::Tahoma => {
             let candidates = [
-                "C:\\Windows\\Fonts\\tahoma.ttf",
-                "/System/Library/Fonts/Supplemental/Tahoma.ttf",
+                windows_font_path("tahoma.ttf"),
+                "/System/Library/Fonts/Supplemental/Tahoma.ttf".into(),
             ];
             for path in candidates {
-                if let Ok(font_data) = std::fs::read(path) {
+                if let Ok(font_data) = std::fs::read(&path) {
                     fonts.font_data.insert(
                         "selected_font".to_owned(),
                         egui::FontData::from_owned(font_data),
@@ -1645,6 +1731,12 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
                     selected_font_loaded = true;
                     break;
                 }
+            }
+            if let Ok(bold_data) = std::fs::read(windows_font_path("tahomabd.ttf")) {
+                fonts.font_data.insert(
+                    "selected_font_semibold".to_owned(),
+                    egui::FontData::from_owned(bold_data),
+                );
             }
         }
         UiFont::OpenSans => {
@@ -1676,49 +1768,63 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
         }
     }
 
-    // Also load generic system vietnamese_font as supplementary candidate if available
-    let font_candidates = [
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        "C:\\Windows\\Fonts\\arial.ttf",
-        "C:\\Windows\\Fonts\\tahoma.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/System/Library/Fonts/Supplemental/Tahoma.ttf",
-        "/Library/Fonts/Arial.ttf",
-        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
-        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    ];
+    // Also load generic system vietnamese_font as supplementary candidate when no system face is loaded.
+    if !selected_font_loaded {
+        let font_candidates = [
+            windows_font_path("segoeui.ttf"),
+            windows_font_path("arial.ttf"),
+            windows_font_path("tahoma.ttf"),
+            "/System/Library/Fonts/Supplemental/Arial.ttf".into(),
+            "/System/Library/Fonts/Supplemental/Tahoma.ttf".into(),
+            "/Library/Fonts/Arial.ttf".into(),
+            "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf".into(),
+            "/usr/share/fonts/google-noto/NotoSans-Regular.ttf".into(),
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf".into(),
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf".into(),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf".into(),
+            "/usr/share/fonts/TTF/DejaVuSans.ttf".into(),
+            "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf".into(),
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf".into(),
+        ];
 
-    for path in font_candidates {
-        if let Ok(font_data) = std::fs::read(path) {
-            fonts.font_data.insert(
-                "vietnamese_font".to_owned(),
-                egui::FontData::from_owned(font_data),
-            );
+        for path in font_candidates {
+            if let Ok(font_data) = std::fs::read(&path) {
+                fonts.font_data.insert(
+                    "vietnamese_font".to_owned(),
+                    egui::FontData::from_owned(font_data),
+                );
+                break;
+            }
+        }
+    }
+
+    for path in [
+        windows_font_path("CascadiaMono.ttf"),
+        windows_font_path("consola.ttf"),
+    ] {
+        if let Ok(font_data) = std::fs::read(&path) {
+            fonts
+                .font_data
+                .insert("mono_vn".to_owned(), egui::FontData::from_owned(font_data));
             break;
         }
     }
 
     // 4. Optional CJK (Chinese / Japanese / Korean) system font fallback (#5, #6)
     let cjk_candidates = [
-        "C:\\Windows\\Fonts\\msyh.ttc",
-        "C:\\Windows\\Fonts\\simsun.ttc",
-        "C:\\Windows\\Fonts\\malgun.ttf",
-        "C:\\Windows\\Fonts\\YuGothR.ttc",
-        "/System/Library/Fonts/PingFang.ttc",
-        "/System/Library/Fonts/Hiragino Sans GB.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
+        windows_font_path("msyh.ttc"),
+        windows_font_path("simsun.ttc"),
+        windows_font_path("malgun.ttf"),
+        windows_font_path("YuGothR.ttc"),
+        "/System/Library/Fonts/PingFang.ttc".into(),
+        "/System/Library/Fonts/Hiragino Sans GB.ttc".into(),
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc".into(),
     ];
     for path in cjk_candidates.into_iter().filter(|_| with_cjk) {
-        if let Ok(font_data) = std::fs::read(path) {
+        if let Ok(font_data) = std::fs::read(&path) {
             fonts
                 .font_data
                 .insert("cjk_font".to_owned(), egui::FontData::from_owned(font_data));
@@ -1750,6 +1856,9 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
         .families
         .entry(egui::FontFamily::Monospace)
         .or_default();
+    if fonts.font_data.contains_key("mono_vn") {
+        mono.insert(0, "mono_vn".to_owned());
+    }
     mono.push("bundled_sans".to_owned());
     if fonts.font_data.contains_key("vietnamese_font") {
         mono.push("vietnamese_font".to_owned());
@@ -1763,10 +1872,10 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
     if fonts.font_data.contains_key("selected_font_semibold") {
         semibold.push("selected_font_semibold".to_owned());
     }
+    semibold.push("bundled_sans_semibold".to_owned());
     if selected_font_loaded {
         semibold.push("selected_font".to_owned());
     }
-    semibold.push("bundled_sans_semibold".to_owned());
     semibold.push("bundled_sans".to_owned());
     semibold.push(EMOJI_FONT.to_owned());
     if fonts.font_data.contains_key("vietnamese_font") {
@@ -1776,6 +1885,10 @@ pub(super) fn build_fonts(ctx: &egui::Context, font_choice: &str, with_cjk: bool
         semibold.push("cjk_font".to_owned());
     }
     semibold.push("lucide_font".to_owned());
+
+    fonts
+        .families
+        .insert(font_family_lucide(), vec!["lucide_font".to_owned()]);
 
     ctx.set_fonts(fonts);
 }

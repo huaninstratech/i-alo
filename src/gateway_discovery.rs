@@ -127,6 +127,19 @@ pub fn subnet_hosts(local: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
     hosts
 }
 
+/// Distinct `/24` subnet labels (e.g. `192.168.1.0/24`) covered by `local`.
+pub fn subnet_labels(local: &[Ipv4Addr]) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for ip in local.iter().filter(|ip| is_scannable(**ip)) {
+        let [a, b, c, _] = ip.octets();
+        if seen.insert([a, b, c]) {
+            out.push(format!("{a}.{b}.{c}.0/24"));
+        }
+    }
+    out
+}
+
 /// Tailnet IPv4 addresses of the peers in the output of `tailscale status --json`.
 pub fn tailscale_peers_from_json(text: &str) -> Vec<Ipv4Addr> {
     let Ok(status) = serde_json::from_str::<Value>(text) else {

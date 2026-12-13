@@ -223,7 +223,12 @@ pub struct ReminderItem {
 }
 /// Loại `has:` trong search nâng cao (WaveA2).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SearchHas { Link, File, Image, Voice }
+pub enum SearchHas {
+    Link,
+    File,
+    Image,
+    Voice,
+}
 
 /// Kết quả parse query search: operators + từ tự do (WaveA2, thuần, có test).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -244,10 +249,20 @@ pub struct SearchQuery {
 fn search_day_bound_ms(day: &str, end: bool) -> Option<i64> {
     use chrono::TimeZone;
     let mut it = day.split('-');
-    let (y, mo, d): (i32, u32, u32) = (it.next()?.parse().ok()?, it.next()?.parse().ok()?, it.next()?.parse().ok()?);
-    if it.next().is_some() { return None; }
+    let (y, mo, d): (i32, u32, u32) = (
+        it.next()?.parse().ok()?,
+        it.next()?.parse().ok()?,
+        it.next()?.parse().ok()?,
+    );
+    if it.next().is_some() {
+        return None;
+    }
     let date = chrono::NaiveDate::from_ymd_opt(y, mo, d)?;
-    let dt = if end { date.and_hms_opt(23, 59, 59)? } else { date.and_hms_opt(0, 0, 0)? };
+    let dt = if end {
+        date.and_hms_opt(23, 59, 59)?
+    } else {
+        date.and_hms_opt(0, 0, 0)?
+    };
     let local = chrono::Local.from_local_datetime(&dt).single()?;
     Some(local.timestamp_millis())
 }
@@ -259,24 +274,40 @@ pub fn parse_search_query(raw: &str) -> SearchQuery {
     let mut cur = String::new();
     let mut in_q = false;
     for ch in raw.chars() {
-        if ch == '"' { in_q = !in_q; cur.push(ch); }
-        else if ch.is_whitespace() && !in_q {
-            if !cur.is_empty() { tokens.push(std::mem::take(&mut cur)); }
-        } else { cur.push(ch); }
+        if ch == '"' {
+            in_q = !in_q;
+            cur.push(ch);
+        } else if ch.is_whitespace() && !in_q {
+            if !cur.is_empty() {
+                tokens.push(std::mem::take(&mut cur));
+            }
+        } else {
+            cur.push(ch);
+        }
     }
-    if !cur.is_empty() { tokens.push(cur); }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
     for tok in tokens {
         if tok.len() >= 2 && tok.starts_with('"') && tok.ends_with('"') {
-            let p = tok[1..tok.len()-1].trim();
-            if !p.is_empty() { q.phrases.push(p.to_string()); }
+            let p = tok[1..tok.len() - 1].trim();
+            if !p.is_empty() {
+                q.phrases.push(p.to_string());
+            }
             continue;
         }
         if let Some(v) = tok.strip_prefix("from:") {
-            let v = v.trim(); if !v.is_empty() { q.from = Some(v.to_string()); }
+            let v = v.trim();
+            if !v.is_empty() {
+                q.from = Some(v.to_string());
+            }
             continue;
         }
         if let Some(v) = tok.strip_prefix("in:") {
-            let v = v.trim(); if !v.is_empty() { q.in_thread = Some(v.to_string()); }
+            let v = v.trim();
+            if !v.is_empty() {
+                q.in_thread = Some(v.to_string());
+            }
             continue;
         }
         if let Some(v) = tok.strip_prefix("has:") {
@@ -290,13 +321,19 @@ pub fn parse_search_query(raw: &str) -> SearchQuery {
             continue;
         }
         if let Some(v) = tok.strip_prefix("before:") {
-            if let Some(ms) = search_day_bound_ms(v.trim(), true) { q.before_ms = Some(ms); }
-            else { q.words.push(tok.clone()); }
+            if let Some(ms) = search_day_bound_ms(v.trim(), true) {
+                q.before_ms = Some(ms);
+            } else {
+                q.words.push(tok.clone());
+            }
             continue;
         }
         if let Some(v) = tok.strip_prefix("after:") {
-            if let Some(ms) = search_day_bound_ms(v.trim(), false) { q.after_ms = Some(ms); }
-            else { q.words.push(tok.clone()); }
+            if let Some(ms) = search_day_bound_ms(v.trim(), false) {
+                q.after_ms = Some(ms);
+            } else {
+                q.words.push(tok.clone());
+            }
             continue;
         }
         if let Some(v) = tok.strip_prefix("is:") {
@@ -309,9 +346,14 @@ pub fn parse_search_query(raw: &str) -> SearchQuery {
         }
         if let Some(tag) = tok.strip_prefix('#') {
             let t = tag.trim_matches(|c: char| ".,;:!?()[]".contains(c));
-            if !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+            if !t.is_empty()
+                && t.chars()
+                    .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+            {
                 q.hashtags.push(t.to_string());
-            } else { q.words.push(tok.clone()); }
+            } else {
+                q.words.push(tok.clone());
+            }
             continue;
         }
         q.words.push(tok);
@@ -336,7 +378,6 @@ pub struct StoredThread {
 /// treats `vanished: true` as authoritative: it never restores link/sticker
 /// metadata or original text from this row (gui.rs:1908).
 pub const VANISH_TOMBSTONE_JSON: &str = r#"{"vanished":true}"#;
-
 
 pub struct MessageStore {
     pub conn: Connection,
@@ -647,47 +688,47 @@ impl MessageStore {
     /// Thêm cột vanish / bảng `thread_vanish` cho DB cũ (pre-vanish slice).
     /// Chạy an toàn nhiều lần: dò `PRAGMA table_info` rồi mới `ALTER TABLE`.
     fn ensure_vanish_schema(conn: &Connection) -> Result<()> {
-    let mut cols: Vec<String> = Vec::new();
-    if let Ok(mut stmt) = conn.prepare("PRAGMA table_info(threads)") {
-        if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(1)) {
-            for c in rows.flatten() {
-                cols.push(c);
+        let mut cols: Vec<String> = Vec::new();
+        if let Ok(mut stmt) = conn.prepare("PRAGMA table_info(threads)") {
+            if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(1)) {
+                for c in rows.flatten() {
+                    cols.push(c);
+                }
             }
         }
-    }
-    if !cols.iter().any(|c| c == "vanish_duration_sec") {
-        let _ = conn.execute(
-            "ALTER TABLE threads ADD COLUMN vanish_duration_sec INTEGER NOT NULL DEFAULT 0",
-            [],
-        );
-    }
-    if !cols.iter().any(|c| c == "vanish_started_at_sec") {
-        let _ = conn.execute(
-            "ALTER TABLE threads ADD COLUMN vanish_started_at_sec INTEGER NOT NULL DEFAULT 0",
-            [],
-        );
-    }
-    if !cols.iter().any(|c| c == "last_read_msg_id") {
-        let _ = conn.execute(
-            "ALTER TABLE threads ADD COLUMN last_read_msg_id TEXT NOT NULL DEFAULT ''",
-            [],
-        );
-    }
-    if !cols.iter().any(|c| c == "contact_name") {
-        let _ = conn.execute(
-            "ALTER TABLE threads ADD COLUMN contact_name INTEGER NOT NULL DEFAULT 0",
-            [],
-        );
-    }
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS thread_vanish (
+        if !cols.iter().any(|c| c == "vanish_duration_sec") {
+            let _ = conn.execute(
+                "ALTER TABLE threads ADD COLUMN vanish_duration_sec INTEGER NOT NULL DEFAULT 0",
+                [],
+            );
+        }
+        if !cols.iter().any(|c| c == "vanish_started_at_sec") {
+            let _ = conn.execute(
+                "ALTER TABLE threads ADD COLUMN vanish_started_at_sec INTEGER NOT NULL DEFAULT 0",
+                [],
+            );
+        }
+        if !cols.iter().any(|c| c == "last_read_msg_id") {
+            let _ = conn.execute(
+                "ALTER TABLE threads ADD COLUMN last_read_msg_id TEXT NOT NULL DEFAULT ''",
+                [],
+            );
+        }
+        if !cols.iter().any(|c| c == "contact_name") {
+            let _ = conn.execute(
+                "ALTER TABLE threads ADD COLUMN contact_name INTEGER NOT NULL DEFAULT 0",
+                [],
+            );
+        }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS thread_vanish (
             thread_id TEXT PRIMARY KEY,
             duration_sec INTEGER NOT NULL,
             started_at_sec INTEGER NOT NULL
         );",
-    )?;
-    Ok(())
-}
+        )?;
+        Ok(())
+    }
 
     /// Tạo bảng workspace nhóm nếu DB cũ chưa có (group notes + keyword watch).
     /// Chạy an toàn nhiều lần: chỉ `CREATE TABLE IF NOT EXISTS`.
@@ -721,9 +762,9 @@ impl MessageStore {
             );
             CREATE INDEX IF NOT EXISTS idx_saved_thread ON saved_items(thread_id);
             CREATE INDEX IF NOT EXISTS idx_saved_due ON saved_items(due_at);",
-         )?;
-         Ok(())
-     }
+        )?;
+        Ok(())
+    }
     /// Tạo bảng nháp + nhắc tin (WaveA1). `drafts`: 1 row/thread; `message_reminders`:
     /// 1 row/lần nhắc, `due_at` epoch giây. Chạy an toàn nhiều lần.
     fn ensure_draft_reminder_schema(conn: &Connection) -> Result<()> {
@@ -746,7 +787,6 @@ impl MessageStore {
         )?;
         Ok(())
     }
-
 
     /// Tạo bảng lịch sử bản cũ của tin đã sửa (WaveA3). Mỗi lần sửa append 1 row
     /// `(msg_id, thread_id, old_text, edited_at)`. Chạy an toàn nhiều lần.
@@ -815,7 +855,6 @@ impl MessageStore {
         Ok(())
     }
 
-
     /// Lưu 1 bản cũ trước khi thay text mới. `edited_at`: epoch ms.
     pub fn save_message_edit(
         &mut self,
@@ -871,7 +910,9 @@ impl MessageStore {
         trigger_arg: &str,
         enabled: bool,
     ) -> Result<i64> {
-        if thread_id.is_empty() || name.trim().is_empty() { return Ok(0); }
+        if thread_id.is_empty() || name.trim().is_empty() {
+            return Ok(0);
+        }
         let _ = Self::ensure_script_schema(&self.conn);
         let now = crate::login::unix_now();
         self.conn.execute(
@@ -898,7 +939,16 @@ impl MessageStore {
         let rows = self.conn.execute(
             "UPDATE thread_scripts SET name = ?2, code = ?3, trigger = ?4, trigger_arg = ?5,
                 enabled = ?6, updated_at = ?7 WHERE id = ?1 AND thread_id = ?8",
-            params![id, name.trim(), code, trigger, trigger_arg, i64::from(enabled), now, thread_id],
+            params![
+                id,
+                name.trim(),
+                code,
+                trigger,
+                trigger_arg,
+                i64::from(enabled),
+                now,
+                thread_id
+            ],
         )?;
         Ok(rows > 0)
     }
@@ -926,7 +976,9 @@ impl MessageStore {
 
     /// Liệt kê script của 1 thread (mới → cũ theo id DESC).
     pub fn list_thread_scripts(&self, thread_id: &str) -> Vec<crate::thread_script::ThreadScript> {
-        if thread_id.is_empty() { return Vec::new(); }
+        if thread_id.is_empty() {
+            return Vec::new();
+        }
         let mut stmt = match self.conn.prepare(
             "SELECT id, thread_id, name, code, trigger, trigger_arg, enabled, created_at, updated_at
              FROM thread_scripts WHERE thread_id = ?1 ORDER BY id DESC",
@@ -954,8 +1006,13 @@ impl MessageStore {
     }
 
     /// Liệt kê script đang bật của các thread cho trước (worker tick: chỉ thread có script mới chạy).
-    pub fn list_enabled_scripts_for(&self, thread_ids: &[String]) -> Vec<crate::thread_script::ThreadScript> {
-        if thread_ids.is_empty() { return Vec::new(); }
+    pub fn list_enabled_scripts_for(
+        &self,
+        thread_ids: &[String],
+    ) -> Vec<crate::thread_script::ThreadScript> {
+        if thread_ids.is_empty() {
+            return Vec::new();
+        }
         let placeholders = thread_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
             "SELECT id, thread_id, name, code, trigger, trigger_arg, enabled, created_at, updated_at
@@ -965,8 +1022,10 @@ impl MessageStore {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
-        let params_vec: Vec<&dyn rusqlite::ToSql> =
-            thread_ids.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+        let params_vec: Vec<&dyn rusqlite::ToSql> = thread_ids
+            .iter()
+            .map(|s| s as &dyn rusqlite::ToSql)
+            .collect();
         stmt.query_map(params_vec.as_slice(), |r| {
             let enabled: i64 = r.get(6).unwrap_or(1);
             Ok(crate::thread_script::ThreadScript {
@@ -1015,7 +1074,9 @@ impl MessageStore {
 
     /// Thread có script enabled nào khớp event tin nhắn không (gate rẻ cho on_message).
     pub fn thread_has_message_scripts(&self, thread_id: &str) -> bool {
-        if thread_id.is_empty() { return false; }
+        if thread_id.is_empty() {
+            return false;
+        }
         let mut stmt = match self.conn.prepare(
             "SELECT trigger, trigger_arg FROM thread_scripts
              WHERE thread_id = ?1 AND enabled != 0",
@@ -1039,10 +1100,11 @@ impl MessageStore {
         })
     }
 
-
     /// Đọc 1 KV riêng của thread. Chưa có → `None`.
     pub fn thread_kv_get(&self, thread_id: &str, key: &str) -> Option<String> {
-        if thread_id.is_empty() || key.is_empty() { return None; }
+        if thread_id.is_empty() || key.is_empty() {
+            return None;
+        }
         self.conn
             .query_row(
                 "SELECT value_json FROM thread_data WHERE thread_id = ?1 AND key = ?2",
@@ -1054,7 +1116,9 @@ impl MessageStore {
 
     /// Ghi 1 KV riêng của thread (upsert).
     pub fn thread_kv_set(&mut self, thread_id: &str, key: &str, value_json: &str) -> Result<()> {
-        if thread_id.is_empty() || key.is_empty() { return Ok(()); }
+        if thread_id.is_empty() || key.is_empty() {
+            return Ok(());
+        }
         let _ = Self::ensure_script_schema(&self.conn);
         let now = crate::login::unix_now();
         self.conn.execute(
@@ -1101,7 +1165,8 @@ impl MessageStore {
                 last_access: row.get(8)?,
             })
         })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(anyhow::Error::from)
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(anyhow::Error::from)
     }
 
     /// Mark a TG message as bridge-originated (echo-guard).
@@ -1128,15 +1193,21 @@ impl MessageStore {
     /// Delete one bridge mapping (file itself removed by caller).
     pub fn bridge_file_delete(&mut self, msg_id: &str) -> Result<()> {
         let _ = Self::ensure_script_schema(&self.conn);
-        self.conn.execute("DELETE FROM bridge_files WHERE msg_id = ?1", rusqlite::params![msg_id])?;
+        self.conn.execute(
+            "DELETE FROM bridge_files WHERE msg_id = ?1",
+            rusqlite::params![msg_id],
+        )?;
         Ok(())
     }
 
     pub fn thread_kv_list(&self, thread_id: &str) -> Vec<String> {
-        if thread_id.is_empty() { return Vec::new(); }
-        let mut stmt = match self.conn.prepare(
-            "SELECT key FROM thread_data WHERE thread_id = ?1 ORDER BY key ASC",
-        ) {
+        if thread_id.is_empty() {
+            return Vec::new();
+        }
+        let mut stmt = match self
+            .conn
+            .prepare("SELECT key FROM thread_data WHERE thread_id = ?1 ORDER BY key ASC")
+        {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
@@ -1147,8 +1218,16 @@ impl MessageStore {
     }
 
     /// Ghi 1 dòng log chạy script; giữ tối đa 200 dòng/thread (xoá cũ nhất).
-    pub fn push_script_log(&mut self, thread_id: &str, name: &str, level: &str, msg: &str) -> Result<()> {
-        if thread_id.is_empty() { return Ok(()); }
+    pub fn push_script_log(
+        &mut self,
+        thread_id: &str,
+        name: &str,
+        level: &str,
+        msg: &str,
+    ) -> Result<()> {
+        if thread_id.is_empty() {
+            return Ok(());
+        }
         let _ = Self::ensure_script_schema(&self.conn);
         let now = crate::login::unix_now();
         let short: String = msg.chars().take(2000).collect();
@@ -1167,8 +1246,14 @@ impl MessageStore {
     }
 
     /// Đọc log chạy script của 1 thread (mới nhất trước, tối đa `limit`).
-    pub fn list_script_logs(&self, thread_id: &str, limit: usize) -> Vec<crate::thread_script::ScriptLog> {
-        if thread_id.is_empty() { return Vec::new(); }
+    pub fn list_script_logs(
+        &self,
+        thread_id: &str,
+        limit: usize,
+    ) -> Vec<crate::thread_script::ScriptLog> {
+        if thread_id.is_empty() {
+            return Vec::new();
+        }
         let lim = limit.clamp(1, 200) as i64;
         let mut stmt = match self.conn.prepare(
             "SELECT thread_id, name, level, msg, ts FROM thread_script_logs
@@ -1193,7 +1278,9 @@ impl MessageStore {
 
     /// Xoá log của 1 thread (nút Xoá trong UI).
     pub fn clear_script_logs(&mut self, thread_id: &str) -> Result<()> {
-        if thread_id.is_empty() { return Ok(()); }
+        if thread_id.is_empty() {
+            return Ok(());
+        }
         let _ = Self::ensure_script_schema(&self.conn);
         self.conn.execute(
             "DELETE FROM thread_script_logs WHERE thread_id = ?1",
@@ -1233,8 +1320,15 @@ impl MessageStore {
 
     // ── Saved items toàn cục (WaveA2) ─────────────────────────────
     /// Lưu tin (star = saved, không note). Trả `true` nếu thêm mới.
-    pub fn save_message_item(&mut self, msg_id: &str, thread_id: &str, created_at: i64) -> Result<bool> {
-        if msg_id.is_empty() { return Ok(false); }
+    pub fn save_message_item(
+        &mut self,
+        msg_id: &str,
+        thread_id: &str,
+        created_at: i64,
+    ) -> Result<bool> {
+        if msg_id.is_empty() {
+            return Ok(false);
+        }
         let rows = self.conn.execute(
             "INSERT OR IGNORE INTO saved_items (msg_id, thread_id, note, due_at, created_at)
              VALUES (?1, ?2, '', 0, ?3)",
@@ -1245,25 +1339,44 @@ impl MessageStore {
 
     /// Bỏ lưu tin. Trả `true` nếu đã xoá.
     pub fn unsave_message_item(&mut self, msg_id: &str) -> Result<bool> {
-        if msg_id.is_empty() { return Ok(false); }
-        let rows = self.conn.execute("DELETE FROM saved_items WHERE msg_id = ?1", params![msg_id])?;
+        if msg_id.is_empty() {
+            return Ok(false);
+        }
+        let rows = self
+            .conn
+            .execute("DELETE FROM saved_items WHERE msg_id = ?1", params![msg_id])?;
         Ok(rows > 0)
     }
 
     /// Tin có đang lưu không?
     pub fn is_message_saved(&self, msg_id: &str) -> bool {
-        if msg_id.is_empty() { return false; }
-        self.conn.query_row(
-            "SELECT 1 FROM saved_items WHERE msg_id = ?1",
-            params![msg_id],
-            |_| Ok(()),
-        ).is_ok()
+        if msg_id.is_empty() {
+            return false;
+        }
+        self.conn
+            .query_row(
+                "SELECT 1 FROM saved_items WHERE msg_id = ?1",
+                params![msg_id],
+                |_| Ok(()),
+            )
+            .is_ok()
     }
 
     /// Ghi chú / hạn cho tin đã lưu. Tin chưa lưu → upsert luôn.
-    pub fn set_saved_note_due(&mut self, msg_id: &str, thread_id: &str, note: &str, due_at: i64) -> Result<()> {
-        if msg_id.is_empty() { return Ok(()); }
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    pub fn set_saved_note_due(
+        &mut self,
+        msg_id: &str,
+        thread_id: &str,
+        note: &str,
+        due_at: i64,
+    ) -> Result<()> {
+        if msg_id.is_empty() {
+            return Ok(());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
         self.conn.execute(
             "INSERT INTO saved_items (msg_id, thread_id, note, due_at, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)
@@ -1284,21 +1397,36 @@ impl MessageStore {
              LEFT JOIN messages m ON m.msg_id = s.msg_id
              LEFT JOIN threads t ON t.thread_id = s.thread_id
              ORDER BY s.created_at DESC, s.msg_id DESC",
-        ) { Ok(s) => s, Err(_) => return Vec::new() };
+        ) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
         stmt.query_map([], |r| {
             let is_group: i64 = r.get(9).unwrap_or(0);
             Ok(SavedItem {
-                msg_id: r.get(0)?, thread_id: r.get(1)?, note: r.get(2)?,
-                due_at: r.get(3)?, created_at: r.get(4)?,
-                text: r.get(5)?, sender_name: r.get(6)?, ts: r.get(7)?,
-                thread_name: r.get(8)?, is_group: is_group != 0,
+                msg_id: r.get(0)?,
+                thread_id: r.get(1)?,
+                note: r.get(2)?,
+                due_at: r.get(3)?,
+                created_at: r.get(4)?,
+                text: r.get(5)?,
+                sender_name: r.get(6)?,
+                ts: r.get(7)?,
+                thread_name: r.get(8)?,
+                is_group: is_group != 0,
             })
-        }).ok().map(|rows| rows.flatten().collect()).unwrap_or_default()
+        })
+        .ok()
+        .map(|rows| rows.flatten().collect())
+        .unwrap_or_default()
     }
 
     /// Tin đã lưu tới hạn (`due_at > 0 && due_at <= now`).
     pub fn due_saved_items(&self, now_sec: i64) -> Vec<SavedItem> {
-        self.list_saved_items().into_iter().filter(|s| s.due_at > 0 && s.due_at <= now_sec).collect()
+        self.list_saved_items()
+            .into_iter()
+            .filter(|s| s.due_at > 0 && s.due_at <= now_sec)
+            .collect()
     }
     // ── Drafts + message reminders (WaveA1) ─────────────────────────
     /// Lấy nháp composer của 1 thread. DB thiếu bảng → `None` (không crash tick nền).
@@ -1308,7 +1436,9 @@ impl MessageStore {
         }
         let mut stmt = self
             .conn
-            .prepare("SELECT thread_id, text, reply_ref, updated_at FROM drafts WHERE thread_id = ?1")
+            .prepare(
+                "SELECT thread_id, text, reply_ref, updated_at FROM drafts WHERE thread_id = ?1",
+            )
             .ok()?;
         stmt.query_row(params![thread_id], |r| {
             Ok(DraftEntry {
@@ -1322,15 +1452,22 @@ impl MessageStore {
     }
 
     /// Lưu/đè nháp composer của 1 thread (text rỗng + không reply → xoá row).
-    pub fn set_draft(&mut self, thread_id: &str, text: &str, reply_ref: &str, updated_at: i64) -> Result<()> {
+    pub fn set_draft(
+        &mut self,
+        thread_id: &str,
+        text: &str,
+        reply_ref: &str,
+        updated_at: i64,
+    ) -> Result<()> {
         if thread_id.is_empty() {
             return Ok(());
         }
         let _ = Self::ensure_draft_reminder_schema(&self.conn);
         if text.trim().is_empty() && reply_ref.trim().is_empty() {
-            let _ = self
-                .conn
-                .execute("DELETE FROM drafts WHERE thread_id = ?1", params![thread_id]);
+            let _ = self.conn.execute(
+                "DELETE FROM drafts WHERE thread_id = ?1",
+                params![thread_id],
+            );
             return Ok(());
         }
         self.conn.execute(
@@ -1349,17 +1486,19 @@ impl MessageStore {
             return Ok(());
         }
         let _ = Self::ensure_draft_reminder_schema(&self.conn);
-        let _ = self
-            .conn
-            .execute("DELETE FROM drafts WHERE thread_id = ?1", params![thread_id]);
+        let _ = self.conn.execute(
+            "DELETE FROM drafts WHERE thread_id = ?1",
+            params![thread_id],
+        );
         Ok(())
     }
 
     /// Liệt kê mọi thread đang có nháp (để vẽ badge "nháp" ở sidebar).
     pub fn list_draft_threads(&self) -> Vec<String> {
-        let mut stmt = match self.conn.prepare(
-            "SELECT thread_id FROM drafts WHERE TRIM(text) != '' OR TRIM(reply_ref) != ''",
-        ) {
+        let mut stmt = match self
+            .conn
+            .prepare("SELECT thread_id FROM drafts WHERE TRIM(text) != '' OR TRIM(reply_ref) != ''")
+        {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
@@ -1454,10 +1593,9 @@ impl MessageStore {
         let ids: Vec<i64> = due.iter().map(|r| r.id).collect();
         let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!("DELETE FROM message_reminders WHERE id IN ({placeholders})");
-        let _ = self.conn.execute(
-            &sql,
-            rusqlite::params_from_iter(ids.iter()),
-        );
+        let _ = self
+            .conn
+            .execute(&sql, rusqlite::params_from_iter(ids.iter()));
         due
     }
 
@@ -1473,12 +1611,19 @@ impl MessageStore {
     // ── Search operators (WaveA2) ─────────────────────────────────
     /// Query SQLite messages với operators: from:, in:, has:link|file|image|voice,
     /// before:/after: (YYYY-MM-DD), is:starred|pinned, "cụm chính xác", #hashtag.
-    pub fn search_messages_advanced(&self, query: &crate::store::SearchQuery, limit: usize) -> Result<Vec<StoredMessage>> {
+    pub fn search_messages_advanced(
+        &self,
+        query: &crate::store::SearchQuery,
+        limit: usize,
+    ) -> Result<Vec<StoredMessage>> {
         let mut sql = String::from(
             "SELECT msg_id, thread_id, sender_id, sender_name, text, msg_type, ts, is_outgoing, raw_json FROM messages WHERE 1 = 1",
         );
         /// Mỗi điều kiện thêm 1 placeholder `?` để rusqlite bind đúng thứ tự.
-        enum P { S(String), I(i64) }
+        enum P {
+            S(String),
+            I(i64),
+        }
         let mut args: Vec<P> = Vec::new();
         let like = |s: &str| format!("%{}%", s.replace('%', "\\%").replace('_', "\\_"));
         if let Some(f) = &query.from {
@@ -1534,12 +1679,14 @@ impl MessageStore {
         while let Some(row) = rows.next()? {
             let is_outgoing_num: i64 = row.get(7)?;
             out.push(StoredMessage {
-                msg_id: row.get(0)?, thread_id: row.get(1)?,
+                msg_id: row.get(0)?,
+                thread_id: row.get(1)?,
                 sender_id: row.get(2).unwrap_or_default(),
                 sender_name: row.get(3).unwrap_or_default(),
                 text: row.get(4).unwrap_or_default(),
                 msg_type: row.get(5).unwrap_or_default(),
-                ts: row.get(6)?, is_outgoing: is_outgoing_num != 0,
+                ts: row.get(6)?,
+                is_outgoing: is_outgoing_num != 0,
                 raw_json: row.get(8).unwrap_or_default(),
             });
         }
@@ -1602,8 +1749,7 @@ impl MessageStore {
     /// restart restores the original content from the stale row (gui.rs:1908).
     pub fn upsert_message(&mut self, msg: &StoredMessage) -> Result<bool> {
         let trimmed = msg.text.trim();
-        let is_tombstone =
-            msg.raw_json.is_empty() && trimmed == crate::chat::VANISH_EXPIRED_TEXT;
+        let is_tombstone = msg.raw_json.is_empty() && trimmed == crate::chat::VANISH_EXPIRED_TEXT;
         let insert_raw_json = if is_tombstone {
             VANISH_TOMBSTONE_JSON
         } else {
@@ -1632,12 +1778,7 @@ impl MessageStore {
             if is_tombstone {
                 let _ = self.conn.execute(
                     "UPDATE messages SET raw_json = ?1, msg_type = ?2, text = ?4 WHERE msg_id = ?3",
-                    params![
-                        VANISH_TOMBSTONE_JSON,
-                        msg.msg_type,
-                        msg.msg_id,
-                        msg.text
-                    ],
+                    params![VANISH_TOMBSTONE_JSON, msg.msg_type, msg.msg_id, msg.text],
                 );
             } else if is_incoming_undo {
                 let _ = self.conn.execute(
@@ -1896,7 +2037,11 @@ impl MessageStore {
             ],
         )?;
         if vanish_from_user {
-            self.upsert_thread_vanish(&t.thread_id, t.vanish_duration_sec, t.vanish_started_at_sec)?;
+            self.upsert_thread_vanish(
+                &t.thread_id,
+                t.vanish_duration_sec,
+                t.vanish_started_at_sec,
+            )?;
         }
         Ok(())
     }
@@ -2142,7 +2287,10 @@ impl MessageStore {
                     } else if !existing.presentation.contact_name
                         && !crate::chat::is_placeholder_thread_name(&st.name, &st.thread_id)
                         && (existing.name.trim().is_empty()
-                            || crate::chat::is_placeholder_thread_name(&existing.name, &existing.id)
+                            || crate::chat::is_placeholder_thread_name(
+                                &existing.name,
+                                &existing.id,
+                            )
                             || crate::chat::is_generic_thread_name(&existing.name))
                     {
                         existing.name = st.name.clone();
@@ -2419,8 +2567,7 @@ impl MessageStore {
                 } else {
                     parsed_kind
                 };
-                if sm.msg_type == "chat.ecall"
-                    || link_title.as_deref() == Some("sendBubbleMessage")
+                if sm.msg_type == "chat.ecall" || link_title.as_deref() == Some("sendBubbleMessage")
                 {
                     if !final_text.trim_start().starts_with("📞")
                         && !final_text.trim_start().starts_with("📹")
@@ -2692,10 +2839,12 @@ impl From<&ChatMessage> for StoredMessage {
     }
 }
 
-
 /// Dựng `VanishSetting` từ hàng `threads` (ưu tiên), fallback bảng phụ `thread_vanish`.
 /// `None` = tắt.
-fn vanish_from_stored(st: &StoredThread, store: &MessageStore) -> Option<crate::chat::VanishSetting> {
+fn vanish_from_stored(
+    st: &StoredThread,
+    store: &MessageStore,
+) -> Option<crate::chat::VanishSetting> {
     if st.vanish_duration_sec > 0 {
         return Some(crate::chat::VanishSetting {
             duration_sec: st.vanish_duration_sec,
@@ -2704,10 +2853,12 @@ fn vanish_from_stored(st: &StoredThread, store: &MessageStore) -> Option<crate::
     }
     store
         .load_thread_vanish(&st.thread_id)
-        .map(|(duration_sec, started_at_sec)| crate::chat::VanishSetting {
-            duration_sec,
-            started_at_sec,
-        })
+        .map(
+            |(duration_sec, started_at_sec)| crate::chat::VanishSetting {
+                duration_sec,
+                started_at_sec,
+            },
+        )
 }
 
 /// Áp cấu hình vanish đã lưu vào thread có sẵn (không đè vanish đang bật trong RAM).
@@ -2830,7 +2981,7 @@ pub struct ImportReport {
 }
 
 /// Import / migrate message history from an existing SQLite database (`.db`/`.sqlite`),
-/// a JSON backup (`threads_cache.json` or export JSON), or a directory containing them (#9).
+/// a JSON backup (`threads_cache.json` or export JSON), or a Zalo PC data directory (#9).
 pub fn import_history_from_path(src: &std::path::Path, dst_db_path: &str) -> Result<ImportReport> {
     if !src.exists() {
         anyhow::bail!("Đường dẫn nguồn không tồn tại: {}", src.display());
@@ -2870,13 +3021,6 @@ pub fn import_history_from_path(src: &std::path::Path, dst_db_path: &str) -> Res
         files_to_import.push(src.to_path_buf());
     }
 
-    if files_to_import.is_empty() {
-        anyhow::bail!(
-            "Không tìm thấy tệp dữ liệu lịch sử (.db, .sqlite, .json) trong {}",
-            src.display()
-        );
-    }
-
     for file_path in files_to_import {
         if let Ok(canon_src) = std::fs::canonicalize(&file_path) {
             if let Ok(canon_dst) = std::fs::canonicalize(dst_db_path) {
@@ -2887,60 +3031,14 @@ pub fn import_history_from_path(src: &std::path::Path, dst_db_path: &str) -> Res
         }
         let bytes = std::fs::read(&file_path)?;
         if bytes.starts_with(b"SQLite format 3") {
-            let src_store = MessageStore::open(file_path.to_string_lossy().as_ref())?;
-            let src_threads = src_store.all_threads().unwrap_or_default();
-            dst.conn.execute_batch("BEGIN")?;
-            let step = (|| -> Result<(usize, usize)> {
-                let mut t_cnt = 0;
-                let mut m_cnt = 0;
-                for st in &src_threads {
-                    dst.upsert_thread(st)?;
-                    t_cnt += 1;
-                }
-                let mut stmt = src_store.conn.prepare(
-                    "SELECT msg_id, thread_id, sender_id, sender_name, text, msg_type, ts, is_outgoing, raw_json
-                     FROM messages ORDER BY ts ASC",
-                )?;
-                let rows = stmt.query_map([], |row| {
-                    let is_out: i64 = row.get(7).unwrap_or(0);
-                    Ok(StoredMessage {
-                        msg_id: row.get(0)?,
-                        thread_id: row.get(1)?,
-                        sender_id: row.get(2).unwrap_or_default(),
-                        sender_name: row.get(3).unwrap_or_default(),
-                        text: row.get(4).unwrap_or_default(),
-                        msg_type: row.get(5).unwrap_or_default(),
-                        ts: row.get(6).unwrap_or(0),
-                        is_outgoing: is_out != 0,
-                        raw_json: row.get(8).unwrap_or_default(),
-                    })
-                })?;
-                for r in rows {
-                    let sm = r?;
-                    if dst.upsert_message(&sm)? {
-                        m_cnt += 1;
-                    }
-                }
-                Ok((t_cnt, m_cnt))
-            })();
-            match step {
-                Ok((tc, mc)) => {
-                    dst.conn.execute_batch("COMMIT")?;
-                    report.threads_imported += tc;
-                    report.messages_imported += mc;
-                    report.sources_read.push(
-                        file_path
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .into(),
-                    );
-                }
-                Err(e) => {
-                    let _ = dst.conn.execute_batch("ROLLBACK");
-                    return Err(e);
-                }
-            }
+            let sub_rep = crate::zalo_pc_migrate::import_plaintext_or_pc_sqlite_file(
+                &file_path,
+                dst_db_path,
+                &[],
+            )?;
+            report.threads_imported += sub_rep.threads_imported;
+            report.messages_imported += sub_rep.messages_imported;
+            report.sources_read.extend(sub_rep.sources_read);
         } else if let Ok(text) = std::str::from_utf8(&bytes) {
             if let Ok(threads) = serde_json::from_str::<Vec<Thread>>(text) {
                 let added = persist_threads(&mut dst, &threads)?;
@@ -2974,462 +3072,59 @@ pub fn import_history_from_path(src: &std::path::Path, dst_db_path: &str) -> Res
                 }
             }
         } else if bytes.len() >= 4096 {
-            if let Some(decrypted_bytes) = try_decrypt_zalo_pc_database(&bytes) {
-                let tmp_dir = std::env::temp_dir();
-                let tmp_name = format!(
-                    "i-alo_import_{}_{}.db",
-                    std::process::id(),
-                    report.sources_read.len()
-                );
-                let tmp_path = tmp_dir.join(tmp_name);
-                if std::fs::write(&tmp_path, &decrypted_bytes).is_ok() {
-                    if let Ok(src_conn) = Connection::open(&tmp_path) {
-                        let _ = import_official_zalo_pc_db(
-                            &src_conn,
-                            &mut dst,
-                            &file_path,
-                            &mut report,
-                        );
-                    }
-                    let _ = std::fs::remove_file(&tmp_path);
+            let sub_rep = crate::zalo_pc_migrate::import_plaintext_or_pc_sqlite_file(
+                &file_path,
+                dst_db_path,
+                &[],
+            )?;
+            report.threads_imported += sub_rep.threads_imported;
+            report.messages_imported += sub_rep.messages_imported;
+            report.sources_read.extend(sub_rep.sources_read);
+        }
+    }
+
+    if src.is_dir() {
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        if let Ok(accounts) = crate::zalo_pc_migrate::scan_zalo_pc_path(src, &[]) {
+            for acct in accounts {
+                if let Ok(sub_rep) = crate::zalo_pc_migrate::import_zalo_pc_account_with_progress(
+                    &acct,
+                    dst_db_path,
+                    &cancel,
+                    |_| {},
+                ) {
+                    report.threads_imported += sub_rep.threads_imported;
+                    report.messages_imported += sub_rep.messages_imported;
+                    report.sources_read.extend(sub_rep.sources_read);
                 }
             }
         }
     }
 
-    if src.is_dir() {
-        let _ = scan_and_import_zalo_data_dir(src, &mut dst, &mut report);
+    if report.sources_read.is_empty() {
+        anyhow::bail!(
+            "Không tìm thấy dữ liệu lịch sử hoặc chưa giải mã được dữ liệu trong {}",
+            src.display()
+        );
     }
 
     Ok(report)
 }
 
-/// Scan a directory for Zalo PC's `Core/Message` database folder and `Index.db`, decrypting and importing them.
-fn scan_and_import_zalo_data_dir(
-    root: &std::path::Path,
-    dst: &mut MessageStore,
-    report: &mut ImportReport,
-) -> Result<()> {
-    // 1. Recover the 32-char XOR key from Local Storage LevelDB if present
-    let mut cipher_key = recover_zalo_localstorage_key(root);
-    if cipher_key.is_empty() {
-        cipher_key = "de039414865b856ea650d3305b1f387f".to_string();
-    }
-
-    let mut message_dirs = Vec::new();
-    let mut index_files = Vec::new();
-
-    let search_roots = vec![root.to_path_buf()];
-
-    for s_root in search_roots {
-        let prod = s_root.join("Database").join("_production");
-        if let Ok(entries) = std::fs::read_dir(&prod) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_dir() {
-                    let msg_dir = p.join("Core").join("Message");
-                    if msg_dir.is_dir() {
-                        message_dirs.push(msg_dir);
-                    }
-                    let idx_file = p.join("Core").join("Index.db");
-                    if idx_file.is_file() {
-                        index_files.push(idx_file);
-                    }
-                }
-            }
-        }
-    }
-
-    let mut id_to_name: std::collections::HashMap<String, (String, bool)> =
-        std::collections::HashMap::new();
-    for idx_path in index_files {
-        if let Ok(bytes) = std::fs::read(&idx_path) {
-            if let Some(dec) = decrypt_sqlcipher_bytes(&bytes, cipher_key.as_bytes()) {
-                let tmp_p = std::env::temp_dir().join(format!("idx_{}.db", std::process::id()));
-                if std::fs::write(&tmp_p, &dec).is_ok() {
-                    if let Ok(conn) = Connection::open(&tmp_p) {
-                        let _ = query_names_from_index_db(&conn, &mut id_to_name);
-                    }
-                    let _ = std::fs::remove_file(&tmp_p);
-                }
-            }
-        }
-    }
-
-    for msg_dir in message_dirs {
-        if let Ok(entries) = std::fs::read_dir(msg_dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.extension().and_then(|e| e.to_str()) == Some("db") {
-                    let stem = p
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or_default()
-                        .to_string();
-                    if let Ok(bytes) = std::fs::read(&p) {
-                        if let Some(dec) = decrypt_sqlcipher_bytes(&bytes, cipher_key.as_bytes()) {
-                            let tmp_p = std::env::temp_dir().join(format!(
-                                "msg_{}_{}.db",
-                                std::process::id(),
-                                stem
-                            ));
-                            if std::fs::write(&tmp_p, &dec).is_ok() {
-                                if let Ok(conn) = Connection::open(&tmp_p) {
-                                    let thread_id = stem.clone();
-                                    let (t_name, is_group) =
-                                        id_to_name.get(&thread_id).cloned().unwrap_or_else(|| {
-                                            (
-                                                format!("Người dùng {thread_id}"),
-                                                thread_id.starts_with('g'),
-                                            )
-                                        });
-                                    let _ = import_message_table(
-                                        &conn,
-                                        dst,
-                                        &thread_id,
-                                        &t_name,
-                                        is_group,
-                                        &cipher_key,
-                                        report,
-                                    );
-                                }
-                                let _ = std::fs::remove_file(&tmp_p);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(())
-}
-
-/// Attempt to query contact & group display names from a decrypted `Index.db`.
-fn query_names_from_index_db(
-    conn: &Connection,
-    out: &mut std::collections::HashMap<String, (String, bool)>,
-) -> Result<()> {
-    if let Ok(mut stmt) = conn.prepare("SELECT userId, displayName, zaloName FROM friends_info") {
-        let rows = stmt.query_map([], |r| {
-            let uid: String = r.get(0)?;
-            let dname: String = r.get(1).unwrap_or_default();
-            let zname: String = r.get(2).unwrap_or_default();
-            let name = if !dname.trim().is_empty() {
-                dname
-            } else {
-                zname
-            };
-            Ok((uid, name))
-        })?;
-        for r in rows.flatten() {
-            if !r.0.is_empty() && !r.1.is_empty() {
-                out.insert(r.0, (r.1, false));
-            }
-        }
-    }
-    if let Ok(mut stmt) = conn.prepare("SELECT userId, displayName, zaloName FROM friend") {
-        let rows = stmt.query_map([], |r| {
-            let uid: String = r.get(0)?;
-            let dname: String = r.get(1).unwrap_or_default();
-            let zname: String = r.get(2).unwrap_or_default();
-            let name = if !dname.trim().is_empty() {
-                dname
-            } else {
-                zname
-            };
-            Ok((uid, name))
-        })?;
-        for r in rows.flatten() {
-            if !r.0.is_empty() && !r.1.is_empty() {
-                out.insert(r.0, (r.1, false));
-            }
-        }
-    }
-    if let Ok(mut stmt) = conn.prepare("SELECT userId, displayName FROM [group]") {
-        let rows = stmt.query_map([], |r| {
-            let uid: String = r.get(0)?;
-            let dname: String = r.get(1).unwrap_or_default();
-            Ok((uid, dname))
-        })?;
-        for r in rows.flatten() {
-            if !r.0.is_empty() && !r.1.is_empty() {
-                let mut gid = r.0.clone();
-                out.insert(gid.clone(), (r.1.clone(), true));
-                if !gid.starts_with('g') {
-                    gid.insert(0, 'g');
-                    out.insert(gid, (r.1, true));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Import a decrypted official Zalo PC `message` table into `dst`.
-fn import_message_table(
-    src_conn: &Connection,
-    dst: &mut MessageStore,
-    thread_id: &str,
-    thread_name: &str,
-    is_group: bool,
-    cipher_key: &str,
-    report: &mut ImportReport,
-) -> Result<()> {
-    let mut stmt = match src_conn.prepare(
-        "SELECT msgId, cliMsgId, fromUid, toUid, dName, msgType, sendDttm, message, quote
-         FROM message ORDER BY CAST(sendDttm AS INTEGER) ASC",
-    ) {
-        Ok(s) => s,
-        Err(_) => return Ok(()),
-    };
-
-    let mut msgs = Vec::new();
-    let rows = stmt.query_map([], |row| {
-        Ok((
-            row.get::<_, String>(0).unwrap_or_default(),
-            row.get::<_, String>(1).unwrap_or_default(),
-            row.get::<_, String>(2).unwrap_or_default(),
-            row.get::<_, String>(3).unwrap_or_default(),
-            row.get::<_, String>(4).unwrap_or_default(),
-            row.get::<_, i64>(5).unwrap_or(1),
-            row.get::<_, String>(6).unwrap_or_default(),
-            row.get::<_, String>(7).unwrap_or_default(),
-            row.get::<_, Option<String>>(8).unwrap_or_default(),
-        ))
-    })?;
-
-    for r in rows.flatten() {
-        let (msg_id, cli_msg_id, from_uid, _to_uid, dname, mtype, send_dttm, raw_msg, quote_str) =
-            r;
-        let ts: i64 = send_dttm.parse().unwrap_or(0);
-        let is_outgoing = from_uid == "0" || from_uid.is_empty();
-        let (text, mut meta) = decode_zalo_cipher_payload_with_meta(&raw_msg, cipher_key, mtype);
-        if let Some(q) = quote_str {
-            if !q.is_empty() {
-                meta.insert("quote".into(), serde_json::Value::String(q));
-            }
-        }
-        let msg_type_str = match mtype {
-            1 => "chat.text",
-            2 => "chat.photo",
-            4 => "chat.sticker",
-            6 => "chat.link",
-            18 => "chat.video",
-            19 => "chat.file",
-            _ => "chat.text",
-        };
-        msgs.push(StoredMessage {
-            msg_id: if !msg_id.is_empty() {
-                msg_id
-            } else {
-                cli_msg_id
-            },
-            thread_id: thread_id.to_string(),
-            sender_id: from_uid,
-            sender_name: if !dname.is_empty() {
-                dname
-            } else {
-                if is_outgoing {
-                    "Tôi".into()
-                } else {
-                    thread_name.into()
-                }
-            },
-            text,
-            msg_type: msg_type_str.to_string(),
-            ts,
-            is_outgoing,
-            raw_json: if meta.is_empty() {
-                String::new()
-            } else {
-                serde_json::Value::Object(meta).to_string()
-            },
-        });
-    }
-
-    if msgs.is_empty() {
-        return Ok(());
-    }
-
-    let last_ts = msgs.iter().map(|m| m.ts).max().unwrap_or(0);
-    dst.upsert_thread(&StoredThread {
-        thread_id: thread_id.to_string(),
-        name: thread_name.to_string(),
-        is_group,
-        last_ts,
-        vanish_duration_sec: 0,
-        vanish_started_at_sec: 0,
-        last_read_msg_id: String::new(),
-    })?;
-
-    dst.conn.execute_batch("BEGIN")?;
-    let mut added = 0;
-    for m in &msgs {
-        if dst.upsert_message(m)? {
-            added += 1;
-        }
-    }
-    dst.conn.execute_batch("COMMIT")?;
-
-    report.threads_imported += 1;
-    report.messages_imported += added;
-    report
-        .sources_read
-        .push(format!("ZaloPC: {thread_name} ({thread_id})"));
-    Ok(())
-}
-
-/// Recover the 32-character XOR key from LevelDB in `Partitions/zalo/Local Storage/leveldb`.
+/// Recover candidate 32-character XOR keys from Local Storage LevelDB (delegates to [`crate::zalo_pc_migrate`]).
 pub fn recover_zalo_localstorage_key(base_dir: &std::path::Path) -> String {
-    let cand_dirs = vec![base_dir
-        .join("Partitions")
-        .join("zalo")
-        .join("Local Storage")
-        .join("leveldb")];
-
-    let mut key = vec![None; 32];
-    let u_pat = "z_ecrp_"
-        .encode_utf16()
-        .flat_map(|u| u.to_le_bytes())
-        .collect::<Vec<u8>>();
-
-    for ldb_dir in cand_dirs {
-        let Ok(entries) = std::fs::read_dir(ldb_dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let p = entry.path();
-            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or_default();
-            if ext != "ldb" && ext != "log" {
-                continue;
-            }
-            let Ok(b) = std::fs::read(&p) else {
-                continue;
-            };
-            let mut pos = 0;
-            while let Some(rel) = b[pos..]
-                .windows(u_pat.len())
-                .position(|w| w == u_pat.as_slice())
-            {
-                let idx = pos + rel + u_pat.len();
-                pos = idx;
-                let mut chars = Vec::new();
-                for i in (0..64).step_by(2) {
-                    if idx + i + 1 < b.len() {
-                        chars.push((b[idx + i] as u16 | ((b[idx + i + 1] as u16) << 8)) as u32);
-                    }
-                }
-                if chars.len() >= 32 {
-                    let prefix = b"{\"version\":";
-                    let cand: Vec<u32> = chars
-                        .iter()
-                        .take(prefix.len())
-                        .zip(prefix.iter())
-                        .map(|(c, p)| c ^ (*p as u32))
-                        .collect();
-                    if cand.iter().all(|x| (*x as u8 as char).is_ascii_hexdigit()) {
-                        for (i, v) in cand.iter().enumerate() {
-                            key[i] = Some(*v as u8 as char);
-                        }
-                        let suffix = b",\"list_recent\":[{\"";
-                        if chars.len() >= 14 + suffix.len() {
-                            let cand2: Vec<u32> = chars[14..14 + suffix.len()]
-                                .iter()
-                                .zip(suffix.iter())
-                                .map(|(c, p)| c ^ (*p as u32))
-                                .collect();
-                            if cand2.iter().all(|x| (*x as u8 as char).is_ascii_hexdigit()) {
-                                for (i, v) in cand2.iter().enumerate() {
-                                    key[14 + i] = Some(*v as u8 as char);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    let mut full_key = String::new();
-    for k in key {
-        match k {
-            Some(c) => full_key.push(c),
-            None => return "de039414865b856ea650d3305b1f387f".to_string(),
-        }
-    }
-    full_key
+    crate::zalo_pc_migrate::recover_zalo_localstorage_keys(base_dir)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
 }
 
-/// Decrypt single official Zalo PC database bytes using PBKDF2-HMAC-SHA512 + AES-256-CBC (SQLCipher v4 profile).
-pub fn try_decrypt_zalo_pc_database(bytes: &[u8]) -> Option<Vec<u8>> {
-    let key = "de039414865b856ea650d3305b1f387f";
-    decrypt_sqlcipher_bytes(bytes, key.as_bytes())
-}
-
-/// Decrypt SQLCipher v4 database pages with 80-byte reserve, 4096 page size, SHA-512 256k iterations.
+/// Decrypt SQLCipher v4 database bytes using PBKDF2-HMAC-SHA512 + AES-256-CBC (delegates to [`crate::zalo_pc_migrate`]).
 pub fn decrypt_sqlcipher_bytes(bytes: &[u8], passphrase: &[u8]) -> Option<Vec<u8>> {
-    use aes::cipher::{block_padding::NoPadding, BlockDecryptMut, KeyIvInit};
-
-    type Aes256CbcDec = cbc::Decryptor<aes::Aes256>;
-
-    if bytes.len() < 4096 {
-        return None;
-    }
-    if bytes.starts_with(b"SQLite format 3\x00") {
-        return Some(bytes.to_vec());
-    }
-
-    let salt = &bytes[0..16];
-    // PBKDF2-HMAC-SHA512 256000 iterations -> 32-byte key
-    let mut derived_key = [0u8; 32];
-    pbkdf2_hmac_sha512(passphrase, salt, 256000, &mut derived_key);
-
-    let page_size = 4096;
-    let reserve = 80;
-    let num_pages = bytes.len() / page_size;
-    if num_pages == 0 {
-        return None;
-    }
-
-    let mut out = Vec::with_capacity(bytes.len());
-    for p in 0..num_pages {
-        let page = &bytes[p * page_size..(p + 1) * page_size];
-        let iv = &page[page_size - reserve..page_size - reserve + 16];
-        let mut dec_buf;
-        if p == 0 {
-            dec_buf = page[16..page_size - reserve].to_vec();
-            let decryptor = Aes256CbcDec::new((&derived_key).into(), iv.into());
-            if decryptor
-                .decrypt_padded_mut::<NoPadding>(&mut dec_buf)
-                .is_err()
-            {
-                return None;
-            }
-            // Check SQLite magic page size (offset 0..2 in decrypted buffer)
-            if dec_buf.len() < 16 || dec_buf[0] != 0x10 || dec_buf[1] != 0x00 {
-                return None;
-            }
-            out.extend_from_slice(b"SQLite format 3\x00");
-            out.extend_from_slice(&dec_buf);
-            out.extend(std::iter::repeat(0u8).take(reserve));
-        } else {
-            dec_buf = page[0..page_size - reserve].to_vec();
-            let decryptor = Aes256CbcDec::new((&derived_key).into(), iv.into());
-            if decryptor
-                .decrypt_padded_mut::<NoPadding>(&mut dec_buf)
-                .is_err()
-            {
-                return None;
-            }
-            out.extend_from_slice(&dec_buf);
-            out.extend(std::iter::repeat(0u8).take(reserve));
-        }
-    }
-    Some(out)
+    crate::zalo_pc_migrate::decrypt_sqlcipher_v4_with_wal(bytes, None, passphrase)
 }
 
-fn pbkdf2_hmac_sha512(password: &[u8], salt: &[u8], iterations: u32, output: &mut [u8]) {
+pub(crate) fn pbkdf2_hmac_sha512(password: &[u8], salt: &[u8], iterations: u32, output: &mut [u8]) {
     use sha2::{Digest, Sha512};
     let mut k = [0u8; 128];
     if password.len() > 128 {
@@ -3480,64 +3175,8 @@ fn pbkdf2_hmac_sha512(password: &[u8], salt: &[u8], iterations: u32, output: &mu
 
 /// Decrypt message payload string using the 32-character XOR key.
 pub fn decode_zalo_cipher_payload(raw: &str, key: &str) -> String {
-    if raw.is_empty() || key.is_empty() {
-        return raw.to_string();
-    }
-    let s = if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) {
-        if let Some(st) = val.as_str() {
-            st.to_string()
-        } else {
-            raw.to_string()
-        }
-    } else {
-        raw.to_string()
-    };
-
-    let key_chars: Vec<char> = key.chars().collect();
-    let k_len = key_chars.len();
-    let xored: String = s
-        .chars()
-        .enumerate()
-        .map(|(i, c)| {
-            let k = key_chars[i % k_len] as u32;
-            let code = c as u32 ^ k;
-            char::from_u32(code).unwrap_or(c)
-        })
-        .collect();
-
-    let (text, _meta) = extract_zalo_message_text_and_meta(&xored, 1);
+    let (text, _meta) = crate::zalo_pc_migrate::decode_zalo_row_payload(raw, key, 1);
     text
-}
-
-fn decode_zalo_cipher_payload_with_meta(
-    raw: &str,
-    key: &str,
-    mtype: i64,
-) -> (String, serde_json::Map<String, serde_json::Value>) {
-    if raw.is_empty() || key.is_empty() {
-        return (raw.to_string(), serde_json::Map::new());
-    }
-    let s = if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) {
-        if let Some(st) = val.as_str() {
-            st.to_string()
-        } else {
-            raw.to_string()
-        }
-    } else {
-        raw.to_string()
-    };
-    let key_chars: Vec<char> = key.chars().collect();
-    let k_len = key_chars.len();
-    let xored: String = s
-        .chars()
-        .enumerate()
-        .map(|(i, c)| {
-            let k = key_chars[i % k_len] as u32;
-            let code = c as u32 ^ k;
-            char::from_u32(code).unwrap_or(c)
-        })
-        .collect();
-    extract_zalo_message_text_and_meta(&xored, mtype)
 }
 
 /// Convert Zalo `.jxl` URLs (`/jxl/` ... `.jxl?jxlstatus=1`) to standard JPEG URLs (`/jpg/` ... `.jpg`)
@@ -3558,7 +3197,7 @@ pub fn jxl_to_jpg_url(url: &str) -> String {
         .replace(".jxl", ".jpg")
 }
 
-fn extract_zalo_message_text_and_meta(
+pub(crate) fn extract_zalo_message_text_and_meta(
     xored: &str,
     mtype: i64,
 ) -> (String, serde_json::Map<String, serde_json::Value>) {
@@ -3705,26 +3344,4 @@ fn extract_zalo_message_text_and_meta(
         }
     }
     (xored.to_string(), meta)
-}
-
-fn import_official_zalo_pc_db(
-    src_conn: &Connection,
-    dst: &mut MessageStore,
-    file_path: &std::path::Path,
-    report: &mut ImportReport,
-) -> Result<()> {
-    let stem = file_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("import_pc");
-    let cipher_key = "de039414865b856ea650d3305b1f387f";
-    import_message_table(
-        src_conn,
-        dst,
-        stem,
-        stem,
-        stem.starts_with('g'),
-        cipher_key,
-        report,
-    )
 }

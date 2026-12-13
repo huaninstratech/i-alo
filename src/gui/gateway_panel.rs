@@ -25,11 +25,12 @@ pub(crate) struct GatewayUi {
     /// Pairing code on screen and its expiry (Unix seconds).
     pair_code: Option<(String, i64)>,
     notice: Option<String>,
-    is_scanning: bool,
+    pub(super) is_scanning: bool,
     has_scanned: bool,
     found: Vec<FoundGateway>,
     join_url: String,
     join_code: String,
+    join_profile: String,
     is_joining: bool,
     join_error: Option<String>,
 }
@@ -172,12 +173,40 @@ impl ZaloGuiApp {
         }
     }
 
-    /// Settings card: let other machines use this account, or show which gateway this
-    /// machine uses.
+    pub(super) fn on_gateway_join_profile_done(&mut self, result: Result<String, String>) {
+        self.gateway_ui.is_joining = false;
+        match result {
+            Ok(msg) => {
+                self.gateway_ui.join_code.clear();
+                self.gateway_ui.join_error = None;
+                self.gateway_ui.notice = Some(msg.clone());
+                self.show_toast(msg);
+            }
+            Err(reason) => self.gateway_ui.join_error = Some(reason),
+        }
+    }
+
+    /// Settings card: scan LAN machines for gateways, pair into a new window/client, or share
+    /// this account on the private network.
     pub(super) fn render_gateway_settings(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
         self.refresh_gateway_state(ui);
-        ui.add_space(14.0);
-        section_title(ui, pal, "Dùng tài khoản này trên máy khác");
+        if let Some(url) = self.gateway_ui.client_url.clone() {
+            ui.add_space(6.0);
+            section_title(ui, pal, "Trạng thái máy đại diện hiện tại");
+            ui.add_space(6.0);
+            egui::Frame::none()
+                .fill(pal.bg_elevated)
+                .stroke(Stroke::new(1.0_f32, pal.border))
+                .rounding(Rounding::same(8.0))
+                .inner_margin(Margin::symmetric(14.0, 12.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.render_gateway_client_info(ui, pal, &url);
+                });
+        }
+
+        ui.add_space(10.0);
+        section_title(ui, pal, "Quét máy tính trong mạng LAN");
         ui.add_space(6.0);
         egui::Frame::none()
             .fill(pal.bg_elevated)
@@ -186,16 +215,63 @@ impl ZaloGuiApp {
             .inner_margin(Margin::symmetric(14.0, 12.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                if let Some(url) = self.gateway_ui.client_url.clone() {
-                    self.render_gateway_client_info(ui, pal, &url);
+                let local_ips: Vec<std::net::Ipv4Addr> = self
+                    .gateway_ui
+                    .local_addrs
+                    .iter()
+                    .filter_map(|s| s.parse().ok())
+                    .collect();
+                let subnets = crate::gateway_discovery::subnet_labels(&local_ips);
+                if subnets.is_empty() {
+                    note(
+                        ui,
+                        pal,
+                        "Chưa phát hiện dải mạng riêng (LAN / Tailscale) trên máy này.",
+                    );
                 } else {
-                    self.render_gateway_host(ui, pal);
+                    note(
+                        ui,
+                        pal,
+                        format!(
+                            "Dải mạng cục bộ: {} (kèm Tailscale nếu có). Tự động tìm các máy khác đang mở i-alo trên cổng {}.",
+                            subnets.join(", "),
+                            crate::gateway::DEFAULT_GATEWAY_PORT
+                        ),
+                    );
                 }
-                if let Some(text) = &self.gateway_ui.notice {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(text).color(pal.warning).size(11.8));
+                ui.add_space(6.0);
+                self.render_gateway_scan(ui, pal);
+                if self.gateway_ui.client_url.is_none() {
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(8.0);
+                    self.render_gateway_join_form(ui, pal);
                 }
             });
+
+        if self.gateway_ui.client_url.is_none() {
+            ui.add_space(14.0);
+            section_title(
+                ui,
+                pal,
+                "Chia sẻ tài khoản này trên mạng LAN (Máy đại diện)",
+            );
+            ui.add_space(6.0);
+            egui::Frame::none()
+                .fill(pal.bg_elevated)
+                .stroke(Stroke::new(1.0_f32, pal.border))
+                .rounding(Rounding::same(8.0))
+                .inner_margin(Margin::symmetric(14.0, 12.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.render_gateway_host(ui, pal);
+                });
+        }
+
+        if let Some(text) = &self.gateway_ui.notice {
+            ui.add_space(8.0);
+            ui.label(RichText::new(text).color(pal.warning).size(11.8));
+        }
     }
 
     fn render_gateway_client_info(&mut self, ui: &mut egui::Ui, pal: &ThemePalette, url: &str) {
@@ -315,7 +391,7 @@ impl ZaloGuiApp {
             ui,
             pal,
             format!(
-                "Hết hạn sau {} phút {:02} giây. Trên máy thứ 2: màn hình đăng nhập → «Dùng tài khoản đã đăng nhập ở máy khác» → Quét mạng.",
+                "Hết hạn sau {} phút {:02} giây. Trên máy thứ 2: Cài đặt → Mạng LAN (hoặc màn hình đăng nhập) → Quét máy tính trong mạng LAN.",
                 left / 60,
                 left % 60
             ),
@@ -369,7 +445,7 @@ impl ZaloGuiApp {
                     note(
                         ui,
                         pal,
-                        "Trên máy kia: Cài đặt → Tài khoản → bật «Dùng tài khoản này trên máy khác» rồi tạo mã ghép đôi.",
+                        "Trên máy kia: Cài đặt → Mạng LAN → bật máy đại diện rồi tạo mã ghép đôi.",
                     );
                     ui.add_space(8.0);
                     self.render_gateway_scan(ui, pal);
@@ -382,12 +458,17 @@ impl ZaloGuiApp {
     fn render_gateway_scan(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
         ui.horizontal(|ui| {
             let label = if self.gateway_ui.is_scanning {
-                "Đang quét…"
+                "Đang quét mạng LAN…".to_string()
             } else {
-                "Quét mạng"
+                format!("{} Quét máy tính trong mạng LAN", lucide::SEARCH)
             };
+            let btn = egui::Button::new(RichText::new(label).color(pal.primary).strong())
+                .fill(pal.primary.linear_multiply(0.12))
+                .stroke(Stroke::new(1.0_f32, pal.primary.linear_multiply(0.45)))
+                .rounding(Rounding::same(6.0));
             if ui
-                .add_enabled(!self.gateway_ui.is_scanning, egui::Button::new(label))
+                .add_enabled(!self.gateway_ui.is_scanning, btn)
+                .on_hover_cursor(CursorIcon::PointingHand)
                 .clicked()
             {
                 self.gateway_ui.is_scanning = true;
@@ -405,10 +486,19 @@ impl ZaloGuiApp {
             note(
                 ui,
                 pal,
-                "Không thấy máy nào. Kiểm tra hai máy cùng mạng riêng, máy kia đã bật và tường lửa cho phép cổng 17900; hoặc nhập địa chỉ bên dưới.",
+                "Không thấy máy tính nào đang mở i-alo trong mạng LAN. Kiểm tra hai máy cùng mạng riêng, máy kia đã bật chia sẻ ở Cài đặt → Mạng LAN và tường lửa cho phép cổng 17900; hoặc nhập địa chỉ bên dưới.",
             );
             return;
         }
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(format!(
+                "Tìm thấy {} máy tính đang chạy i-alo trong mạng LAN:",
+                self.gateway_ui.found.len()
+            ))
+            .color(pal.text_primary)
+            .size(12.2),
+        );
         for found in self.gateway_ui.found.clone() {
             let state = if found.is_pairing {
                 "đang chờ ghép đôi"
@@ -446,6 +536,22 @@ impl ZaloGuiApp {
                 .hint_text("8 chữ số hiện trên máy kia")
                 .desired_width(220.0),
         );
+        if self.is_logged_in {
+            if self.gateway_ui.join_profile.is_empty() {
+                self.gateway_ui.join_profile = "lan-client".to_string();
+            }
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Tên hồ sơ cửa sổ mới")
+                    .color(pal.text_secondary)
+                    .size(12.0),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.gateway_ui.join_profile)
+                    .hint_text("lan-client")
+                    .desired_width(220.0),
+            );
+        }
         ui.add_space(8.0);
         let url = crate::gateway_discovery::normalize_gateway_url(&self.gateway_ui.join_url);
         let code: String = self
@@ -457,6 +563,8 @@ impl ZaloGuiApp {
         let is_ready = url.is_some() && !code.is_empty() && !self.gateway_ui.is_joining;
         let label = if self.gateway_ui.is_joining {
             "Đang ghép đôi…"
+        } else if self.is_logged_in {
+            "Ghép đôi & mở cửa sổ mới"
         } else {
             "Ghép đôi"
         };
@@ -464,7 +572,15 @@ impl ZaloGuiApp {
             if let Some(url) = url {
                 self.gateway_ui.is_joining = true;
                 self.gateway_ui.join_error = None;
-                send_cmd(WorkerCmd::GatewayJoin { url, code });
+                if self.is_logged_in {
+                    send_cmd(WorkerCmd::GatewayJoinProfile {
+                        url,
+                        code,
+                        profile: self.gateway_ui.join_profile.clone(),
+                    });
+                } else {
+                    send_cmd(WorkerCmd::GatewayJoin { url, code });
+                }
             }
         }
         if let Some(text) = &self.gateway_ui.join_error {

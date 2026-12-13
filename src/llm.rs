@@ -45,12 +45,16 @@ pub fn parse_opencode_model(s: &str) -> Option<(String, String)> {
 }
 
 fn opencode_config_path() -> Option<PathBuf> {
-    std::env::var("HOME").ok().map(|h| {
-        PathBuf::from(h)
-            .join(".config")
-            .join("opencode")
-            .join("opencode.json")
-    })
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .filter(|h| !h.trim().is_empty())
+        .map(|h| {
+            PathBuf::from(h)
+                .join(".config")
+                .join("opencode")
+                .join("opencode.json")
+        })
 }
 
 /// opencode config subset we read.
@@ -159,6 +163,50 @@ pub fn endpoint_host(ep: &LlmEndpoint) -> String {
         .ok()
         .and_then(|u| u.host_str().map(str::to_string))
         .unwrap_or_default()
+}
+
+/// True when `base_url` targets Google's native Generative Language REST API (not `/openai`).
+pub fn is_google_native_endpoint(base_url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(base_url.trim()) else {
+        return false;
+    };
+    let is_google_host = parsed
+        .host_str()
+        .is_some_and(|h| h.eq_ignore_ascii_case("generativelanguage.googleapis.com"));
+    is_google_host && !parsed.path().to_ascii_lowercase().contains("/openai")
+}
+
+/// True when `model` names a Google Gemma family model (which rejects system role & JSON mime).
+pub fn is_gemma_model(model: &str) -> bool {
+    let lower = model.trim().to_ascii_lowercase();
+    lower.starts_with("gemma") || lower.contains("/gemma")
+}
+
+/// True when `host` is loopback, RFC1918 LAN, link-local, or Tailscale CGNAT (`100.64.0.0/10`).
+pub fn is_local_or_private_host(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if h.eq_ignore_ascii_case("localhost") || h == "::1" {
+        return true;
+    }
+    match h.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => {
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1]))
+        }
+        Ok(std::net::IpAddr::V6(v6)) => v6.is_loopback() || ((v6.segments()[0] & 0xfe00) == 0xfc00),
+        Err(_) => false,
+    }
+}
+
+fn google_api_root(base_url: &str) -> String {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if let Some((root, _)) = trimmed.split_once("/models/") {
+        root.trim_end_matches('/').to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 /// One message of a chat request.
@@ -297,19 +345,42 @@ pub fn classify_status(status: u16, retry_after: Option<&str>) -> LlmError {
 /// # Errors
 /// Returns [`LlmError::InvalidResponse`] when `choices[0].message.content` is missing.
 pub fn parse_chat_reply(body: &serde_json::Value) -> Result<ChatReply, LlmError> {
-    let content = body
+    let choice = body
         .get("choices")
         .and_then(|c| c.get(0))
-        .and_then(|c| c.get("message"))
-        .and_then(|m| m.get("content"))
-        .and_then(|c| c.as_str())
         .ok_or(LlmError::InvalidResponse(
             "thiếu choices[0].message.content",
         ))?;
+    let finish_reason = choice
+        .get("finish_reason")
+        .and_then(|f| f.as_str())
+        .map(str::to_string);
+    let raw_content =
+        choice
+            .get("message")
+            .and_then(|m| m.get("content"))
+            .ok_or(LlmError::InvalidResponse(
+                "thiếu choices[0].message.content",
+            ))?;
+    let content = if let Some(s) = raw_content.as_str() {
+        s.to_string()
+    } else if let Some(parts) = raw_content.as_array() {
+        parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+            .collect::<Vec<_>>()
+            .join("")
+    } else if raw_content.is_null() && finish_reason.as_deref() == Some("length") {
+        String::new()
+    } else {
+        return Err(LlmError::InvalidResponse(
+            "thiếu choices[0].message.content",
+        ));
+    };
     let usage = body.get("usage");
     let tokens = |k: &str| usage.and_then(|u| u.get(k)).and_then(|v| v.as_u64());
     Ok(ChatReply {
-        content: content.to_string(),
+        content,
         model: body
             .get("model")
             .and_then(|m| m.as_str())
@@ -317,12 +388,72 @@ pub fn parse_chat_reply(body: &serde_json::Value) -> Result<ChatReply, LlmError>
             .to_string(),
         prompt_tokens: tokens("prompt_tokens"),
         completion_tokens: tokens("completion_tokens"),
-        finish_reason: body
-            .get("choices")
-            .and_then(|c| c.get(0))
-            .and_then(|c| c.get("finish_reason"))
-            .and_then(|f| f.as_str())
-            .map(str::to_string),
+        finish_reason,
+    })
+}
+
+/// Extract the completion from a Google Generative Language `:generateContent` response body.
+///
+/// Skips reasoning parts marked `"thought": true` (used by Gemma 4 and Gemini thinking models).
+///
+/// # Errors
+/// Returns [`LlmError::InvalidResponse`] when `candidates[0].content` is missing.
+pub fn parse_google_reply(
+    body: &serde_json::Value,
+    fallback_model: &str,
+) -> Result<ChatReply, LlmError> {
+    let candidate = body
+        .get("candidates")
+        .and_then(|c| c.get(0))
+        .ok_or(LlmError::InvalidResponse("thiếu candidates[0].content"))?;
+    let finish_reason = candidate
+        .get("finishReason")
+        .and_then(|f| f.as_str())
+        .map(|r| match r {
+            "MAX_TOKENS" => "length".to_string(),
+            "STOP" => "stop".to_string(),
+            other => other.to_ascii_lowercase(),
+        });
+    let parts = candidate
+        .get("content")
+        .and_then(|c| c.get("parts"))
+        .and_then(|p| p.as_array());
+    let content = match parts {
+        Some(items) => items
+            .iter()
+            .filter(|p| p.get("thought").and_then(|v| v.as_bool()) != Some(true))
+            .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+            .collect::<Vec<_>>()
+            .join(""),
+        None if finish_reason.as_deref() == Some("length") => String::new(),
+        None => return Err(LlmError::InvalidResponse("thiếu candidates[0].content")),
+    };
+    let usage = body.get("usageMetadata");
+    let prompt_tokens = usage
+        .and_then(|u| u.get("promptTokenCount"))
+        .and_then(|v| v.as_u64());
+    let cand_toks = usage
+        .and_then(|u| u.get("candidatesTokenCount"))
+        .and_then(|v| v.as_u64());
+    let thought_toks = usage
+        .and_then(|u| u.get("thoughtsTokenCount"))
+        .and_then(|v| v.as_u64());
+    let completion_tokens = match (cand_toks, thought_toks) {
+        (None, None) => None,
+        (c, t) => Some(c.unwrap_or(0) + t.unwrap_or(0)),
+    };
+    let model = body
+        .get("modelVersion")
+        .and_then(|m| m.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(fallback_model)
+        .to_string();
+    Ok(ChatReply {
+        content,
+        model,
+        prompt_tokens,
+        completion_tokens,
+        finish_reason,
     })
 }
 
@@ -347,11 +478,123 @@ fn http_client() -> Result<&'static reqwest::Client, LlmError> {
     Ok(CLIENT.get_or_init(|| built))
 }
 
-/// One OpenAI-compatible `/chat/completions` call with typed errors.
+/// Build the Google Generative Language `:generateContent` URL for `base_url` and `model`.
+pub fn google_generate_url(base_url: &str, model: &str) -> String {
+    let root = google_api_root(base_url);
+    let model_id = model.trim().strip_prefix("models/").unwrap_or(model.trim());
+    format!("{root}/models/{model_id}:generateContent")
+}
+
+/// Build the JSON request body for Google `:generateContent`, folding system instructions
+/// into the first user turn and omitting `responseMimeType` for Gemma models.
+pub fn build_google_request_body(
+    model: &str,
+    msgs: &[ChatMsg],
+    opts: &ChatOpts,
+) -> serde_json::Value {
+    let model_id = model.trim().strip_prefix("models/").unwrap_or(model.trim());
+    let gemma = is_gemma_model(model_id);
+    let system_text = msgs
+        .iter()
+        .filter(|m| m.role == "system" && !m.content.trim().is_empty())
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let mut contents: Vec<serde_json::Value> = Vec::new();
+    let mut folded = false;
+    for m in msgs.iter().filter(|m| m.role != "system") {
+        let role = if m.role == "assistant" {
+            "model"
+        } else {
+            "user"
+        };
+        let text = if gemma && !folded && role == "user" && !system_text.is_empty() {
+            folded = true;
+            format!("{system_text}\n\n{}", m.content)
+        } else {
+            m.content.clone()
+        };
+        contents.push(serde_json::json!({
+            "role": role,
+            "parts": [{"text": text}],
+        }));
+    }
+    if gemma && !folded && !system_text.is_empty() {
+        contents.insert(
+            0,
+            serde_json::json!({
+                "role": "user",
+                "parts": [{"text": system_text}],
+            }),
+        );
+    }
+    let mut body = serde_json::json!({ "contents": contents });
+    if !gemma && !system_text.is_empty() {
+        body["systemInstruction"] = serde_json::json!({
+            "parts": [{"text": system_text}],
+        });
+    }
+    let mut gen_cfg = serde_json::Map::new();
+    if let Some(n) = opts.max_tokens {
+        gen_cfg.insert("maxOutputTokens".into(), n.into());
+    }
+    if let Some(t) = opts.temperature {
+        gen_cfg.insert("temperature".into(), serde_json::json!(t));
+    }
+    if opts.json_mode && !gemma {
+        gen_cfg.insert(
+            "responseMimeType".into(),
+            serde_json::Value::String("application/json".into()),
+        );
+    }
+    if !gen_cfg.is_empty() {
+        body["generationConfig"] = serde_json::Value::Object(gen_cfg);
+    }
+    body
+}
+
+async fn chat_google_native(
+    ep: &LlmEndpoint,
+    msgs: &[ChatMsg],
+    opts: ChatOpts,
+) -> Result<ChatReply, LlmError> {
+    let model_id = ep
+        .model
+        .trim()
+        .strip_prefix("models/")
+        .unwrap_or(ep.model.trim());
+    let body = build_google_request_body(model_id, msgs, &opts);
+    let mut req = http_client()?
+        .post(google_generate_url(&ep.base_url, model_id))
+        .timeout(opts.timeout)
+        .json(&body);
+    if !ep.api_key.is_empty() {
+        req = req.header("x-goog-api-key", &ep.api_key);
+    }
+    let resp = req.send().await.map_err(|e| LlmError::Network {
+        timeout: e.is_timeout(),
+    })?;
+    let status = resp.status();
+    if !status.is_success() {
+        let retry_after = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        return Err(classify_status(status.as_u16(), retry_after.as_deref()));
+    }
+    let v: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|_| LlmError::InvalidResponse("không phải JSON"))?;
+    parse_google_reply(&v, model_id)
+}
+
+/// One LLM completion call (OpenAI-compatible `/chat/completions`, or Google native `:generateContent`).
 ///
 /// # Errors
 /// Returns [`LlmError`] for a stub endpoint, transport failures, non-2xx statuses and
-/// responses without `choices[0].message.content`.
+/// malformed provider responses.
 pub async fn chat(
     ep: &LlmEndpoint,
     msgs: &[ChatMsg],
@@ -359,6 +602,9 @@ pub async fn chat(
 ) -> Result<ChatReply, LlmError> {
     if ep.is_stub() {
         return Err(LlmError::NotConfigured);
+    }
+    if is_google_native_endpoint(&ep.base_url) {
+        return chat_google_native(ep, msgs, opts).await;
     }
     let mut body = serde_json::json!({
         "model": ep.model,
@@ -418,9 +664,9 @@ pub struct LlmTestReport {
 pub async fn test_connection(ep: &LlmEndpoint) -> Result<LlmTestReport, LlmError> {
     let started = std::time::Instant::now();
     let opts = ChatOpts {
-        max_tokens: Some(5),
+        max_tokens: Some(512),
         temperature: Some(0.0),
-        timeout: std::time::Duration::from_secs(30),
+        timeout: std::time::Duration::from_secs(45),
         session_id: Some("i-alo-connection-test".into()),
         ..ChatOpts::default()
     };
@@ -489,10 +735,40 @@ pub async fn fetch_models(base_url: &str, api_key: &str) -> Vec<String> {
     let get = |url: String| {
         let mut r = client.get(url);
         if !api_key.trim().is_empty() {
-            r = r.bearer_auth(api_key.trim());
+            if is_google_native_endpoint(base) {
+                r = r.header("x-goog-api-key", api_key.trim());
+            } else {
+                r = r.bearer_auth(api_key.trim());
+            }
         }
         r
     };
+    if is_google_native_endpoint(base) {
+        let root = google_api_root(base);
+        if let Ok(resp) = get(format!("{root}/models?pageSize=100")).send().await {
+            if resp.status().is_success() {
+                if let Ok(v) = resp.json::<serde_json::Value>().await {
+                    let mut ids: Vec<String> = v
+                        .get("models")
+                        .and_then(|d| d.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|m| {
+                                    m.get("name")
+                                        .and_then(|i| i.as_str())
+                                        .map(|s| s.strip_prefix("models/").unwrap_or(s).to_string())
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    ids.sort();
+                    ids.dedup();
+                    return ids;
+                }
+            }
+        }
+        return Vec::new();
+    }
     if let Ok(resp) = get(format!("{base}/models")).send().await {
         if resp.status().is_success() {
             if let Ok(v) = resp.json::<serde_json::Value>().await {
@@ -546,6 +822,15 @@ pub const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/inference/go/openai/
 /// Default model for the OpenCode Go preset.
 pub const OPENCODE_GO_DEFAULT_MODEL: &str = "deepseek-v4.1-flash";
 
+/// Google Generative Language API base URL (used for Gemma 4 and Gemini models).
+pub const GOOGLE_GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
+
+/// Default Gemma 4 model on Google Generative Language API.
+pub const GOOGLE_GEMMA_DEFAULT_MODEL: &str = "gemma-4-26b-a4b-it";
+
+/// Default Gemini Flash alias on Google Generative Language API.
+pub const GOOGLE_GEMINI_DEFAULT_MODEL: &str = "gemini-flash-latest";
+
 /// Known OpenAI-compatible vendors (baseURL + env key + starter models).
 /// omp users paste these into opencode.json; zlite reads them from there.
 /// Registry here is only a shortcut for `/model add` and GUI hints.
@@ -595,9 +880,14 @@ pub const VENDOR_REGISTRY: &[VendorDef] = &[
     },
     VendorDef {
         name: "google",
-        base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+        base_url: GOOGLE_GEMINI_BASE_URL,
         env_key: "GOOGLE_API_KEY",
-        models: &["gemini-2.5-flash", "gemini-2.5-pro"],
+        models: &[
+            "gemma-4-26b-a4b-it",
+            "gemma-4-31b-it",
+            "gemini-flash-latest",
+            "gemini-2.5-flash",
+        ],
     },
     VendorDef {
         name: "qwen",
@@ -715,7 +1005,7 @@ pub const VENDOR_REGISTRY: &[VendorDef] = &[
     },
     VendorDef {
         name: "internlm",
-        base_url: "https://internlm-chat.intern-ai.org.cn/api/v1/chat/completions",
+        base_url: "https://internlm-chat.intern-ai.org.cn/api/v1",
         env_key: "INTERNLM_API_KEY",
         models: &["internlm3-latest"],
     },

@@ -513,6 +513,9 @@ pub struct LoginInfo {
     /// used to label the account locally. Absent in files from older builds.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub phone: String,
+    /// Account `dkey` (32-char hex passphrase used by official Zalo PC for local SQLCipher/XOR DBs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dkey: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

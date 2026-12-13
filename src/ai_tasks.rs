@@ -1750,11 +1750,22 @@ async fn ask_model(
         timeout: std::time::Duration::from_secs(120),
         session_id: Some(session_id.to_string()),
     };
-    let mut msgs = vec![ChatMsg::system(&prompt.system), ChatMsg::user(&prompt.user)];
-    let mut json_mode = true;
+    let mut msgs = if crate::llm::is_gemma_model(&ep.model) {
+        vec![ChatMsg::user(format!(
+            "{}\n\n{}",
+            prompt.system, prompt.user
+        ))]
+    } else {
+        vec![ChatMsg::system(&prompt.system), ChatMsg::user(&prompt.user)]
+    };
+    let mut json_mode = !crate::llm::is_gemma_model(&ep.model);
     let mut reply = match crate::llm::chat(ep, &msgs, opts(json_mode)).await {
         Err(LlmError::BadRequest(400)) => {
             json_mode = false;
+            msgs = vec![ChatMsg::user(format!(
+                "{}\n\n{}",
+                prompt.system, prompt.user
+            ))];
             crate::llm::chat(ep, &msgs, opts(json_mode)).await
         }
         other => other,
@@ -1920,10 +1931,10 @@ pub async fn summarize_thread(
         .map_err(|e| e.to_string())?;
     let ep = crate::llm::resolve_endpoint_strict(&cfg.base_url, &key, &cfg.model)
         .ok_or_else(|| LlmError::NotConfigured.to_string())?;
-    if ep.api_key.is_empty() {
+    let host = crate::llm::endpoint_host(&ep);
+    if ep.api_key.is_empty() && !crate::llm::is_local_or_private_host(&host) {
         return Err("Chưa có API key cho AI (Cài đặt → Tiện ích)".into());
     }
-    let host = crate::llm::endpoint_host(&ep);
     let (db, tid, host_c) = (db_path.clone(), thread_id.clone(), host.clone());
     let max_calls = cfg.max_calls_per_hour;
     let max_tokens_per_day = cfg.max_tokens_per_day;
@@ -1965,15 +1976,21 @@ pub async fn summarize_thread(
         session_id: Some(session_id_for(&thread_id)),
         ..ChatOpts::default()
     };
-    let result = crate::llm::chat(
-        &ep,
-        &[
+    let sum_msgs = if crate::llm::is_gemma_model(&ep.model) {
+        vec![ChatMsg::user(format!("{SUMMARY_SYSTEM}\n\n{payload}"))]
+    } else {
+        vec![
             ChatMsg::system(SUMMARY_SYSTEM),
             ChatMsg::user(payload.as_str()),
-        ],
-        opts,
-    )
-    .await;
+        ]
+    };
+    let result = match crate::llm::chat(&ep, &sum_msgs, opts.clone()).await {
+        Err(LlmError::BadRequest(400)) if !crate::llm::is_gemma_model(&ep.model) => {
+            let folded = vec![ChatMsg::user(format!("{SUMMARY_SYSTEM}\n\n{payload}"))];
+            crate::llm::chat(&ep, &folded, opts).await
+        }
+        other => other,
+    };
     let (outcome, tokens, chars) = match &result {
         Ok(r) => (
             "summary",
@@ -2034,11 +2051,11 @@ pub async fn run_tick(
         outcome.status = Some(LlmError::NotConfigured.to_string());
         return outcome;
     };
-    if ep.api_key.is_empty() {
+    let host = crate::llm::endpoint_host(&ep);
+    if ep.api_key.is_empty() && !crate::llm::is_local_or_private_host(&host) {
         outcome.status = Some("Chưa có API key cho AI (Cài đặt → Tiện ích)".into());
         return outcome;
     }
-    let host = crate::llm::endpoint_host(&ep);
     let prep = {
         let (db, host, forced) = (db_path.clone(), host.clone(), forced.clone());
         let cfg_c = cfg.clone();

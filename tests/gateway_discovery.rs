@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zalo_rust::gateway;
 use zalo_rust::gateway_discovery::{
     is_scannable, normalize_gateway_url, probe, probe_all, probe_client, subnet_hosts,
-    tailscale_peers_from_json, MAX_SCAN_HOSTS,
+    subnet_labels, tailscale_peers_from_json, MAX_SCAN_HOSTS,
 };
 use zalo_rust::session::{LoginInfo, Session};
 
@@ -260,4 +260,22 @@ async fn a_probe_recognises_gateways_and_ignores_everything_else() {
     };
     assert!(probe(&http, localhost, closed).await.is_none());
     assert!(probe_all(Vec::new(), gw.port()).await.is_empty());
+}
+
+#[test]
+fn subnet_labels_deduplicates_private_prefixes() {
+    let local: Vec<Ipv4Addr> = [
+        "192.168.1.229",
+        "192.168.1.7",
+        "100.64.0.11",
+        "127.0.0.1",
+        "8.8.8.8",
+    ]
+    .iter()
+    .map(|ip| ip.parse().unwrap())
+    .collect();
+    assert_eq!(
+        subnet_labels(&local),
+        vec!["192.168.1.0/24", "100.64.0.0/24"]
+    );
 }

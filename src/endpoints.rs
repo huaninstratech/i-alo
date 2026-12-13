@@ -47,6 +47,9 @@ pub const FRIEND_BOARD: &str = "https://friendboard-wpa.chat.zalo.me";
 /// Legacy board host (`apiBoardDomain`); kept as a fallback for `/api/board/pin`.
 pub const BOARD: &str = "https://board-wpa.chat.zalo.me";
 
+/// Group & "Cloud của tôi" message history host (`group_cloud_message`).
+pub const GROUP_CLOUD_MSG: &str = "https://tt-group-cm.api.zaloapp.com";
+
 /// Look up a service domain by key.
 pub fn service(key: &str) -> Option<&'static str> {
     SERVICE_MAP_V3

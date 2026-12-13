@@ -263,6 +263,7 @@ pub async fn get_login_info(s: &Session) -> Result<Value> {
 /// Pull `dkey` / `zpw_enk` / domains out of a login response payload.
 /// Preserves already established session credentials if the new payload only contains partial fields.
 pub fn apply_login_config(s: &mut Session, cfg: &Value) {
+    let raw_dkey = cfg.get("dkey").and_then(as_str).unwrap_or_default();
     let new_dkey = cfg
         .get("uid")
         .or_else(|| cfg.get("userId"))
@@ -298,6 +299,7 @@ pub fn apply_login_config(s: &mut Session, cfg: &Value) {
 
     let mut current = s.login.take().unwrap_or_default();
     if !new_dkey.is_empty() { current.uin = new_dkey.to_string(); }
+    if !raw_dkey.is_empty() { current.dkey = raw_dkey.to_string(); }
     if !new_enk.is_empty() { current.zpw_enk = new_enk.to_string(); }
     if !new_sek.is_empty() { current.zpw_sek = new_sek.to_string(); }
     else if current.zpw_sek.is_empty() {

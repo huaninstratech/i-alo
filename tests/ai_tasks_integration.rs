@@ -6,11 +6,11 @@ use zalo_rust::ai_tasks::{
     append_summary_note, backfill_mentions, build_prompt, build_summary_payload, claim_due_tasks,
     clean_summary, commit_run, dedupe_key, extract_json_object, format_due, is_due, list_tasks,
     load_thread_states, messages_after, messages_before, newest_within_budget, normalize_tag,
-    open_tasks, parse_and_validate, parse_due, pending_stats, preset_due_ms, record_failure,
-    run_tick, set_thread_enabled, set_thread_tag, summarize_thread, take_within_budget,
-    text_mentions, thread_tags, update_task, AiOutput, AiRuntimeConfig, AiTaskChange, DuePreset,
-    NewTask, OpenTaskRef, PendingStats, PromptInput, PromptMessage, RefMap, RunCommit, RunUsage,
-    TaskColumn,
+    now_ms, open_tasks, parse_and_validate, parse_due, pending_stats, preset_due_ms, recent_runs,
+    record_failure, run_tick, set_thread_enabled, set_thread_tag, summarize_thread,
+    take_within_budget, text_mentions, thread_tags, update_task, usage_snapshot, AiOutput,
+    AiRuntimeConfig, AiTaskChange, DuePreset, NewTask, OpenTaskRef, PendingStats, PromptInput,
+    PromptMessage, RefMap, RunCommit, RunUsage, TaskColumn,
 };
 use zalo_rust::store::MessageStore;
 
@@ -1038,4 +1038,282 @@ fn tasks_made_before_the_mention_link_are_flagged_once() {
         0,
         "a second pass finds nothing new"
     );
+}
+
+struct TempDirGuard(std::path::PathBuf);
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn insert_named_message(
+    conn: &Connection,
+    thread: &str,
+    id: &str,
+    sender_id: &str,
+    sender_name: &str,
+    text: &str,
+    ts_ms: i64,
+    out: bool,
+) {
+    conn.execute(
+        "INSERT INTO messages (msg_id, thread_id, sender_id, sender_name, text, msg_type, ts, is_outgoing, raw_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'chat.text', ?6, ?7, '')",
+        params![id, thread, sender_id, sender_name, text, ts_ms, out as i64],
+    )
+    .unwrap();
+}
+
+#[test]
+#[ignore = "live E2E test: requires Google API key in OS credential store and network"]
+fn live_gemma4_e2e_extract_tasks_and_summarize() {
+    use zalo_rust::llm::{
+        endpoint_host, resolve_endpoint_strict, test_connection, GOOGLE_GEMINI_BASE_URL,
+        GOOGLE_GEMINI_DEFAULT_MODEL,
+    };
+
+    std::env::remove_var("I_ALO_LLM_API_KEY");
+    std::env::remove_var("CTDOZ_API_KEY");
+    std::env::remove_var("I_ALO_LLM_BASE_URL");
+    std::env::remove_var("I_ALO_LLM_MODEL");
+
+    let (api_key, key_source) = zalo_rust::auth::resolve_key("");
+    assert!(
+        !api_key.trim().is_empty(),
+        "No LLM API key found in OS credential store"
+    );
+    let model = std::env::var("I_ALO_E2E_MODEL")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| GOOGLE_GEMINI_DEFAULT_MODEL.to_string());
+    println!("[E2E 0] Key source: {:?}, model={}", key_source, model);
+
+    let ep = resolve_endpoint_strict(GOOGLE_GEMINI_BASE_URL, &api_key, &model)
+        .expect("valid Google AI endpoint");
+    let host = endpoint_host(&ep);
+
+    // 1. Live connection check
+    let report = block_on(test_connection(&ep)).expect("test_connection failed");
+    println!(
+        "[E2E 1] test_connection OK: host={} model={} latency_ms={}",
+        report.host, report.model, report.latency_ms
+    );
+
+    // 2. Seed isolated temp SQLite database with 2 groups sharing one customer tag
+    let dir = std::env::temp_dir().join(format!("i_alo_gemma4_e2e_{}", std::process::id()));
+    let _guard = TempDirGuard(dir.clone());
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("e2e_acc.db").to_string_lossy().to_string();
+    let now = now_ms();
+    {
+        let st = MessageStore::open(&db).unwrap();
+        let conn = st.connection();
+        insert_thread(conn, "g_amecc_1", "Dự án AMECC - Kết cấu thép");
+        insert_thread(conn, "g_amecc_2", "AMECC - Tiến độ giao hàng");
+        set_thread_tag(conn, "g_amecc_1", "Khách hàng AMECC", now).unwrap();
+        set_thread_tag(conn, "g_amecc_2", "Khách hàng AMECC", now).unwrap();
+
+        insert_named_message(
+            conn,
+            "g_amecc_1",
+            "m1",
+            "u_nam",
+            "Anh Nam (AMECC)",
+            "@Huân gửi giúp anh bảng báo giá đợt 1 cho lô dầm H400 trước 17h chiều mai nhé.",
+            now - 20 * MIN,
+            false,
+        );
+        insert_named_message(
+            conn,
+            "g_amecc_1",
+            "m2",
+            "u_linh",
+            "Chị Linh (Kế toán)",
+            "Huân nhớ kiểm tra lại hóa đơn tạm ứng 30% hợp đồng số 42 trước khi xuất hàng.",
+            now - 15 * MIN,
+            false,
+        );
+        insert_named_message(
+            conn,
+            "g_amecc_1",
+            "m3",
+            "u_nam",
+            "Anh Nam (AMECC)",
+            "Sáng thứ Hai tuần sau 9h00 họp online chốt bản vẽ shopdrawing với bên anh nhé.",
+            now - 10 * MIN,
+            false,
+        );
+        insert_named_message(
+            conn,
+            "g_amecc_1",
+            "m4",
+            "u_self",
+            "Huân",
+            "Dạ vâng anh Nam, em đã nhận thông tin và đang rà lại bản vẽ.",
+            now - 8 * MIN,
+            true,
+        );
+
+        insert_named_message(
+            conn,
+            "g_amecc_2",
+            "m21",
+            "u_tung",
+            "Tùng (Kho)",
+            "@Huân xác nhận giúp bên kho lịch xe cẩu giao thép đợt 1 lúc 8h sáng ngày mai.",
+            now - 5 * MIN,
+            false,
+        );
+
+        set_thread_enabled(conn, "g_amecc_1", true, &host, 30, now).unwrap();
+        set_thread_enabled(conn, "g_amecc_2", true, &host, 30, now).unwrap();
+    }
+
+    let cfg = AiRuntimeConfig {
+        enabled: true,
+        base_url: GOOGLE_GEMINI_BASE_URL.to_string(),
+        model,
+        max_calls_per_hour: 30,
+        max_tokens_per_day: 2_000_000,
+        self_name: "Huân".to_string(),
+    };
+
+    // 3. Automatic background-style sweep across both quiet threads in a single run_tick
+    let out_auto = block_on(run_tick(db.clone(), cfg.clone(), None, now));
+    println!(
+        "[E2E 3a] Auto run_tick (forced=None): tasks_changed={} labels={:?} status={:?}",
+        out_auto.tasks_changed, out_auto.label_suggestions, out_auto.status
+    );
+    assert!(
+        out_auto.tasks_changed,
+        "Expected tasks from auto run_tick: {:?}",
+        out_auto.status
+    );
+    assert!(
+        out_auto.status.is_none(),
+        "Unexpected status from auto run_tick: {:?}",
+        out_auto.status
+    );
+
+    let tasks_after_extract = {
+        let st = MessageStore::open(&db).unwrap();
+        list_tasks(st.connection(), now).unwrap()
+    };
+    println!("[E2E 3b] Extracted tasks count: {}", tasks_after_extract.len());
+    for t in &tasks_after_extract {
+        println!(
+            "  - [{}] ({}) p{} due={:?} mention={} tag='{}' thread='{}' title='{}'",
+            t.status,
+            t.category,
+            t.priority,
+            t.due_at_ms.map(|d| format_due(d, now)),
+            t.is_mention,
+            t.tag,
+            t.thread_name,
+            t.title
+        );
+    }
+    assert!(
+        tasks_after_extract.len() >= 2,
+        "Expected at least 2 tasks across both threads"
+    );
+    assert!(
+        tasks_after_extract.iter().any(|t| t.thread_id == "g_amecc_1")
+            && tasks_after_extract.iter().any(|t| t.thread_id == "g_amecc_2"),
+        "Expected tasks extracted from both threads in one sweep"
+    );
+    assert!(
+        tasks_after_extract
+            .iter()
+            .all(|t| t.tag == "Khách hàng AMECC"),
+        "All tasks should aggregate under tag 'Khách hàng AMECC'"
+    );
+    assert!(
+        tasks_after_extract.iter().any(|t| t.is_mention),
+        "Expected at least one @Huân mention task"
+    );
+
+    // 4. Follow-up completion message -> check auto-close behavior
+    let follow_now = now + 3 * MIN;
+    {
+        let st = MessageStore::open(&db).unwrap();
+        insert_named_message(
+            st.connection(),
+            "g_amecc_1",
+            "m5",
+            "u_self",
+            "Huân",
+            "Em đã gửi xong bảng báo giá đợt 1 lô dầm H400 cho anh Nam rồi ạ, hoàn thành xong việc báo giá này rồi.",
+            follow_now - 1_000,
+            true,
+        );
+    }
+    let out_followup = block_on(run_tick(
+        db.clone(),
+        cfg.clone(),
+        Some("g_amecc_1".into()),
+        follow_now,
+    ));
+    let tasks_after_followup = {
+        let st = MessageStore::open(&db).unwrap();
+        list_tasks(st.connection(), follow_now).unwrap()
+    };
+    let done_count = tasks_after_followup
+        .iter()
+        .filter(|t| t.status == "done")
+        .count();
+    println!(
+        "[E2E 4] Follow-up run_tick: tasks_changed={} done_count={} status={:?}",
+        out_followup.tasks_changed, done_count, out_followup.status
+    );
+    assert!(
+        out_followup.status.is_none(),
+        "Follow-up run_tick should not error: {:?}",
+        out_followup.status
+    );
+
+    // 5. Live thread summary + append to group note
+    let summary = block_on(summarize_thread(
+        db.clone(),
+        cfg,
+        "g_amecc_1".into(),
+        follow_now,
+    ))
+    .expect("summarize_thread failed");
+    println!("[E2E 5] Live Summary output:\n{summary}");
+    assert!(!summary.trim().is_empty());
+    assert!(!summary.contains("<think>"));
+    assert!(!summary.contains("**"));
+
+    {
+        let mut st = MessageStore::open(&db).unwrap();
+        let merged = append_summary_note("Ghi chú cũ: Khách ưu tiên tiến độ.", &summary, follow_now);
+        st.set_group_note("g_amecc_1", &merged, follow_now / 1000)
+            .unwrap();
+        let read_back = st.get_group_note("g_amecc_1");
+        assert!(read_back.contains("Ghi chú cũ: Khách ưu tiên tiến độ."));
+        assert!(read_back.contains(&summary));
+    }
+
+    let (runs, usage) = {
+        let st = MessageStore::open(&db).unwrap();
+        (
+            recent_runs(st.connection(), 20).unwrap(),
+            usage_snapshot(st.connection(), follow_now).unwrap(),
+        )
+    };
+    println!(
+        "[E2E 6] Usage snapshot: calls_last_hour={} tokens_today={}",
+        usage.calls_last_hour, usage.tokens_today
+    );
+    for r in &runs {
+        println!(
+            "  - run outcome={} thread='{}' msgs={} new_tasks={} tokens={} est={}",
+            r.outcome, r.thread_name, r.msg_count, r.new_tasks, r.tokens, r.is_token_estimate
+        );
+    }
+    assert!(runs.iter().any(|r| r.outcome == "ok"));
+    assert!(runs.iter().any(|r| r.outcome == "summary"));
 }

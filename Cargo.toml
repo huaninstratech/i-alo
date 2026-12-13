@@ -133,8 +133,26 @@ strip = "none"
 [profile.dev]
 debug = 0
 
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.aes]
+opt-level = 3
+
+[profile.dev.package.cbc]
+opt-level = 3
+
 [profile.test]
 debug = 0
+
+[profile.test.package.sha2]
+opt-level = 3
+
+[profile.test.package.aes]
+opt-level = 3
+
+[profile.test.package.cbc]
+opt-level = 3
 
 [lints.clippy]
 dbg_macro = "deny"

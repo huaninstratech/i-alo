@@ -40,6 +40,7 @@ pub mod tui;
 pub mod ui;
 pub mod unread;
 pub mod voip_log;
+pub mod zalo_pc_migrate;
 pub mod zproto_host;
 
 /// Writable storage selection and private atomic session writes.

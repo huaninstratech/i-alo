@@ -2,8 +2,10 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 use zalo_rust::llm::{
-    chat, classify_status, endpoint_host, llm_env, parse_chat_reply, resolve_endpoint_strict,
-    test_connection, ChatMsg, ChatOpts, LlmEndpoint, LlmError,
+    build_google_request_body, chat, classify_status, endpoint_host, google_generate_url,
+    is_gemma_model, is_google_native_endpoint, is_local_or_private_host, llm_env, parse_chat_reply,
+    parse_google_reply, resolve_endpoint_strict, test_connection, ChatMsg, ChatOpts, LlmEndpoint,
+    LlmError, GOOGLE_GEMINI_BASE_URL, GOOGLE_GEMMA_DEFAULT_MODEL,
 };
 
 fn env_overrides_present() -> bool {
@@ -271,4 +273,154 @@ fn llm_env_prefers_the_i_alo_name_and_falls_back_to_the_old_one() {
     std::env::remove_var(current);
     std::env::remove_var(legacy);
     assert_eq!(llm_env("ENV_PROBE"), None);
+}
+
+#[test]
+fn google_endpoint_and_gemma_model_detection() {
+    assert!(is_google_native_endpoint(GOOGLE_GEMINI_BASE_URL));
+    assert!(is_google_native_endpoint(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+    ));
+    assert!(!is_google_native_endpoint(
+        "https://generativelanguage.googleapis.com/v1beta/openai"
+    ));
+    assert!(!is_google_native_endpoint("https://api.deepseek.com/v1"));
+
+    assert!(is_gemma_model(GOOGLE_GEMMA_DEFAULT_MODEL));
+    assert!(is_gemma_model("models/gemma-4-31b-it"));
+    assert!(!is_gemma_model("gemini-flash-latest"));
+}
+
+#[test]
+fn local_and_private_host_classification() {
+    assert!(is_local_or_private_host("localhost"));
+    assert!(is_local_or_private_host("127.0.0.1"));
+    assert!(is_local_or_private_host("::1"));
+    assert!(is_local_or_private_host("100.64.0.10"));
+    assert!(is_local_or_private_host("192.168.1.25"));
+    assert!(is_local_or_private_host("10.0.0.5"));
+    assert!(!is_local_or_private_host(
+        "generativelanguage.googleapis.com"
+    ));
+    assert!(!is_local_or_private_host("api.openai.com"));
+}
+
+#[test]
+fn google_reply_parser_skips_thought_parts_and_counts_tokens() {
+    let body = serde_json::json!({
+        "modelVersion": "gemma-4-26b-a4b-it",
+        "candidates": [{
+            "finishReason": "STOP",
+            "content": {
+                "role": "model",
+                "parts": [
+                    {"thought": true, "text": "Thinking step..."},
+                    {"text": "{\"ok\": true}"}
+                ]
+            }
+        }],
+        "usageMetadata": {
+            "promptTokenCount": 42,
+            "candidatesTokenCount": 6,
+            "thoughtsTokenCount": 14
+        }
+    });
+    let reply = parse_google_reply(&body, "gemma-4-26b-a4b-it").unwrap();
+    assert_eq!(reply.content, "{\"ok\": true}");
+    assert_eq!(reply.model, "gemma-4-26b-a4b-it");
+    assert_eq!(reply.prompt_tokens, Some(42));
+    assert_eq!(reply.completion_tokens, Some(20));
+    assert_eq!(reply.finish_reason.as_deref(), Some("stop"));
+    assert!(!reply.ran_out_of_tokens());
+}
+
+#[test]
+fn google_reply_parser_flags_max_tokens_when_only_thoughts_returned() {
+    let body = serde_json::json!({
+        "candidates": [{
+            "finishReason": "MAX_TOKENS",
+            "content": {
+                "role": "model",
+                "parts": [{"thought": true, "text": "Thinking..."}]
+            }
+        }]
+    });
+    let reply = parse_google_reply(&body, "gemma-4-26b-a4b-it").unwrap();
+    assert_eq!(reply.content, "");
+    assert_eq!(reply.finish_reason.as_deref(), Some("length"));
+    assert!(reply.ran_out_of_tokens());
+}
+
+#[test]
+fn openai_compat_supports_array_content_and_null_on_length() {
+    let arr_body = serde_json::json!({
+        "model": "gpt-test",
+        "choices": [{
+            "finish_reason": "stop",
+            "message": {"content": [{"type": "text", "text": "Xin "}, {"type": "text", "text": "chào"}]}
+        }]
+    });
+    let reply = parse_chat_reply(&arr_body).unwrap();
+    assert_eq!(reply.content, "Xin chào");
+
+    let null_len = serde_json::json!({
+        "model": "deepseek-reasoner",
+        "choices": [{
+            "finish_reason": "length",
+            "message": {"content": null}
+        }]
+    });
+    let len_reply = parse_chat_reply(&null_len).unwrap();
+    assert_eq!(len_reply.content, "");
+    assert!(len_reply.ran_out_of_tokens());
+}
+
+#[test]
+fn google_request_builder_handles_gemini_and_gemma_differently() {
+    assert_eq!(
+        google_generate_url(GOOGLE_GEMINI_BASE_URL, "gemma-4-26b-a4b-it"),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-26b-a4b-it:generateContent"
+    );
+    assert_eq!(
+        google_generate_url(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",
+            "models/gemma-4-31b-it"
+        ),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent"
+    );
+
+    let msgs = [
+        ChatMsg::system("SYSTEM_RULE"),
+        ChatMsg::user("USER_MSG"),
+        ChatMsg::assistant("MODEL_MSG"),
+    ];
+    let opts = ChatOpts {
+        json_mode: true,
+        max_tokens: Some(1024),
+        temperature: Some(0.1),
+        ..ChatOpts::default()
+    };
+
+    let gemma_body = build_google_request_body("gemma-4-26b-a4b-it", &msgs, &opts);
+    assert!(gemma_body.get("systemInstruction").is_none());
+    assert!(gemma_body["generationConfig"]
+        .get("responseMimeType")
+        .is_none());
+    let first_text = gemma_body["contents"][0]["parts"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(first_text.contains("SYSTEM_RULE"));
+    assert!(first_text.contains("USER_MSG"));
+    assert_eq!(gemma_body["contents"][1]["role"], "model");
+
+    let gemini_body = build_google_request_body("gemini-flash-latest", &msgs, &opts);
+    assert_eq!(
+        gemini_body["systemInstruction"]["parts"][0]["text"],
+        "SYSTEM_RULE"
+    );
+    assert_eq!(
+        gemini_body["generationConfig"]["responseMimeType"],
+        "application/json"
+    );
+    assert_eq!(gemini_body["contents"][0]["parts"][0]["text"], "USER_MSG");
 }
