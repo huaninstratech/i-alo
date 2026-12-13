@@ -185,7 +185,46 @@ fn client_pairing_is_refused_when_the_folder_has_its_own_sign_in() {
         token: "t".into(),
     };
     let snapshot = gateway::client_session_snapshot(&signed_in_session());
+    assert!(gateway::dir_has_active_own_session(&dir));
     assert!(gateway::save_client_pairing(&dir, &cfg, &snapshot).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn client_pairing_is_allowed_when_existing_session_is_expired() {
+    let dir = temp_dir("expired-session");
+    let mut expired = signed_in_session();
+    expired.mark_expired();
+    expired
+        .save_to_file(dir.join("session.json").to_str().unwrap())
+        .unwrap();
+    let cfg = gateway::ClientConfig {
+        url: "http://100.64.0.13:17900".into(),
+        device_id: "abc".into(),
+        token: "t".into(),
+    };
+    let snapshot = gateway::client_session_snapshot(&signed_in_session());
+    assert!(!gateway::dir_has_active_own_session(&dir));
+    gateway::save_client_pairing(&dir, &cfg, &snapshot).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn client_pairing_is_allowed_when_existing_session_has_no_login() {
+    let dir = temp_dir("incomplete-session");
+    let mut incomplete = Session::new(false, false, false).unwrap();
+    incomplete.zpw_sek = Some("leftover-cookie-without-login".into());
+    incomplete
+        .save_to_file(dir.join("session.json").to_str().unwrap())
+        .unwrap();
+    let cfg = gateway::ClientConfig {
+        url: "http://100.64.0.13:17900".into(),
+        device_id: "abc".into(),
+        token: "t".into(),
+    };
+    let snapshot = gateway::client_session_snapshot(&signed_in_session());
+    assert!(!gateway::dir_has_active_own_session(&dir));
+    gateway::save_client_pairing(&dir, &cfg, &snapshot).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
 

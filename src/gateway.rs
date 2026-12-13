@@ -862,25 +862,37 @@ pub async fn pair_with_gateway(
 }
 
 /// Save a pairing result into the client data folder `dir`.
+/// Whether `dir` currently holds an active (unexpired) direct Zalo sign-in of its own.
+pub fn dir_has_active_own_session(dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(dir.join("session.json")) else {
+        return false;
+    };
+    let Ok(existing) = serde_json::from_str::<SavedSession>(&text) else {
+        return false;
+    };
+    if existing.expired_at.is_some() || existing.login.is_none() {
+        return false;
+    }
+    existing
+        .zpw_sek
+        .as_deref()
+        .is_some_and(|sek| !sek.is_empty() && sek != "EXPIRED" && sek != REMOTE_SESSION_COOKIE)
+}
+
+/// Persist the paired gateway coordinates and the non-cookie session snapshot.
 ///
-/// Refuses a folder that already holds its own Zalo sign-in, so pairing never replaces a
+/// Refuses a folder that already holds an active Zalo sign-in, so pairing never replaces a
 /// real session; a separate `--data-dir` keeps both.
 ///
 /// # Errors
 /// Returns an error for such a folder or when a file write fails.
 pub fn save_client_pairing(dir: &Path, cfg: &ClientConfig, session: &SavedSession) -> Result<()> {
-    let session_path = dir.join("session.json");
-    if let Ok(text) = std::fs::read_to_string(&session_path) {
-        let existing: Option<SavedSession> = serde_json::from_str(&text).ok();
-        let has_own_cookie = existing
-            .and_then(|s| s.zpw_sek)
-            .is_some_and(|sek| !sek.is_empty() && sek != REMOTE_SESSION_COOKIE);
-        if has_own_cookie {
-            bail!(
-                "Thư mục dữ liệu này đang có phiên Zalo riêng. Dùng --data-dir khác cho chế độ client."
-            );
-        }
+    if dir_has_active_own_session(dir) {
+        bail!(
+            "Thư mục dữ liệu này đang có phiên Zalo riêng. Dùng --data-dir khác cho chế độ client."
+        );
     }
+    let session_path = dir.join("session.json");
     crate::data_dir::write_private_atomic(
         &session_path,
         serde_json::to_string_pretty(session)?.as_bytes(),

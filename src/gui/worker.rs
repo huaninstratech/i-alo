@@ -6771,6 +6771,17 @@ async fn start_gateway(
 /// Returns a Vietnamese reason when the gateway refuses the code or the folder already
 /// holds its own Zalo sign-in.
 async fn join_gateway(url: &str, code: &str) -> Result<String, String> {
+    let has_own = tokio::task::spawn_blocking(|| {
+        crate::gateway::dir_has_active_own_session(std::path::Path::new("."))
+    })
+    .await
+    .map_err(|_| "Không kiểm tra được thư mục dữ liệu hiện tại".to_string())?;
+    if has_own {
+        return Err(
+            "Thư mục dữ liệu này đang có phiên Zalo riêng. Hãy đăng xuất tài khoản hiện tại hoặc ghép đôi vào hồ sơ cửa sổ mới (Cài đặt → Mạng LAN)."
+                .to_string(),
+        );
+    }
     let (cfg, saved) =
         crate::gateway::pair_with_gateway(url, code, &crate::gateway::machine_name())
             .await
@@ -6809,10 +6820,17 @@ async fn join_gateway_into_profile(url: &str, code: &str, profile: &str) -> Resu
     };
     let target_dir = base.join("profiles").join(&safe_profile);
     let prep_dir = target_dir.clone();
-    tokio::task::spawn_blocking(move || crate::data_dir::prepare(&prep_dir, true))
-        .await
-        .map_err(|_| "Không khởi tạo được thư mục hồ sơ mới".to_string())?
-        .map_err(|e| format!("{e:#}"))?;
+    let has_own = tokio::task::spawn_blocking(move || {
+        crate::data_dir::prepare(&prep_dir, true).map_err(|e| format!("{e:#}"))?;
+        Ok::<bool, String>(crate::gateway::dir_has_active_own_session(&prep_dir))
+    })
+    .await
+    .map_err(|_| "Không khởi tạo được thư mục hồ sơ mới".to_string())??;
+    if has_own {
+        return Err(format!(
+            "Hồ sơ '{safe_profile}' đang có phiên Zalo riêng. Hãy nhập tên hồ sơ khác (ví dụ: lan-client-2) rồi thử lại."
+        ));
+    }
     let (cfg, saved) =
         crate::gateway::pair_with_gateway(url, code, &crate::gateway::machine_name())
             .await
@@ -7200,6 +7218,11 @@ async fn apply_github_release_update(
         .unwrap_or_else(|| std::path::PathBuf::from("."));
     let _ = std::fs::create_dir_all(&dl_dir);
     let dest_path = dl_dir.join(asset_name);
+    let fallback_args: Vec<String> = if is_portable_bin {
+        std::env::args().skip(1).collect()
+    } else {
+        Vec::new()
+    };
 
     crate::updater::install_release(
         &bytes,
@@ -7207,10 +7230,12 @@ async fn apply_github_release_update(
         |installer_path| {
             #[cfg(target_os = "windows")]
             {
-                std::process::Command::new(installer_path)
-                    .spawn()
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
+                let mut cmd = std::process::Command::new(installer_path);
+                if is_portable_bin {
+                    cmd.args(&fallback_args)
+                        .env(crate::single_instance::RELAUNCH_ENV, "1");
+                }
+                cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
             }
             #[cfg(target_os = "macos")]
             {
@@ -7222,15 +7247,21 @@ async fn apply_github_release_update(
             }
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             {
-                std::process::Command::new("xdg-open")
-                    .arg(installer_path)
-                    .spawn()
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
+                let mut cmd = if is_portable_bin {
+                    let mut c = std::process::Command::new(installer_path);
+                    c.args(&fallback_args)
+                        .env(crate::single_instance::RELAUNCH_ENV, "1");
+                    c
+                } else {
+                    let mut c = std::process::Command::new("xdg-open");
+                    c.arg(installer_path);
+                    c
+                };
+                cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
             }
         },
     )?;
-    Ok(false)
+    Ok(is_portable_bin)
 }
 
 /// Download a Zalo file attachment (`share.file` / `chat.file` / `/renewMedia`) and save it

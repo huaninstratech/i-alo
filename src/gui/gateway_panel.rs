@@ -536,7 +536,8 @@ impl ZaloGuiApp {
                 .hint_text("8 chữ số hiện trên máy kia")
                 .desired_width(220.0),
         );
-        if self.is_logged_in {
+        let needs_profile = self.is_logged_in || self.pending_add_account_uin.is_some();
+        if needs_profile {
             if self.gateway_ui.join_profile.is_empty() {
                 self.gateway_ui.join_profile = "lan-client".to_string();
             }
@@ -563,7 +564,7 @@ impl ZaloGuiApp {
         let is_ready = url.is_some() && !code.is_empty() && !self.gateway_ui.is_joining;
         let label = if self.gateway_ui.is_joining {
             "Đang ghép đôi…"
-        } else if self.is_logged_in {
+        } else if needs_profile {
             "Ghép đôi & mở cửa sổ mới"
         } else {
             "Ghép đôi"
@@ -572,7 +573,7 @@ impl ZaloGuiApp {
             if let Some(url) = url {
                 self.gateway_ui.is_joining = true;
                 self.gateway_ui.join_error = None;
-                if self.is_logged_in {
+                if needs_profile {
                     send_cmd(WorkerCmd::GatewayJoinProfile {
                         url,
                         code,
