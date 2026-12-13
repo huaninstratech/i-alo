@@ -5,6 +5,12 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-13
+
+### Fixed (Sửa lỗi)
+- **Ghép đôi máy đại diện (LAN / Tailscale):** cho phép ghép đôi đè lên `session.json` đã hết hạn (`expired_at`) hoặc chưa đăng nhập xong (`login.is_none()`), định tuyến luồng **Thêm tài khoản** sang ghép đôi theo hồ sơ cửa sổ mới (`GatewayJoinProfile`), và kiểm tra thư mục trước khi tiêu thụ mã ghép đôi 8 số.
+- **Cập nhật tự động (Auto-update) bản portable trên thư mục chỉ đọc:** khi không thể ghi đè trực tiếp trong thư mục cài đặt và tải về `Downloads`, tự động truyền lại tham số khởi chạy + `I_ALO_RELAUNCH_AFTER_UPDATE=1` và đóng bản cũ để bàn giao khóa `i-alo.lock` sạch sẽ.
+
 ## [0.1.14] - 2026-12-13
 
 ### Added (Tính năng mới)
